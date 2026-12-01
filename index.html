@@ -772,9 +772,11 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
         const [showUsersModal, setShowUsersModal] = useState(false);
 
         // Modal Vocalía
+        const [newCaptainMail, setNewCaptainMail] = useState("");
         const [showVocaliaLoginModal, setShowVocaliaLoginModal] = useState(false);
-        const [vocaliaCapInput, setVocaliaCapInput] = useState("");
-        const [vocaliaCelInput, setVocaliaCelInput] = useState("");
+        const [vocaliaTeamId, setVocaliaTeamId] = useState("");
+        const [vocaliaPinInput, setVocaliaPinInput] = useState("");
+        const [vocaliaSentPin, setVocaliaSentPin] = useState(null);
         const [vocaliaAuthCaptain, setVocaliaAuthCaptain] = useStickyState(null, "copa_vocalia_cap_v2");
         const [confirmSubmitMatchId, setConfirmSubmitMatchId] = useState(null);
 
@@ -1220,9 +1222,8 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
                     badge: newTeamBadge || t.badge,
                     logoUrl: newTeamLogoUrl !== "" ? newTeamLogoUrl : t.logoUrl,
                     captainName: isSuperAdmin ? (newCaptainName.trim().toUpperCase() || t.captainName) : t.captainName,
-                    captainEmail: isSuperAdmin ? (newCaptainEmail.trim() || t.captainEmail) : t.captainEmail,
-                    captain2Name: isSuperAdmin ? newCaptain2Name.trim().toUpperCase() : t.captain2Name,
-                    captain2Phone: isSuperAdmin ? newCaptain2Phone.trim() : t.captain2Phone,
+                   captainEmail: isSuperAdmin ? (newCaptainEmail.trim() || t.captainEmail) : t.captainEmail,
+                    captainMail: isSuperAdmin ? newCaptainMail.trim().toLowerCase() : t.captainMail,
                     rosterLocked: isSuperAdmin ? Boolean(newTeamRosterLocked) : Boolean(t.rosterLocked),
                     players: importedPlayers
                   });
@@ -1243,6 +1244,7 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
               logoUrl: newTeamLogoUrl,
               captainName: newCaptainName.trim().toUpperCase() || "CAPITÁN",
               captainEmail: newCaptainEmail.trim() || "0980000000",
+              captainMail: newCaptainMail.trim().toLowerCase(),
               captain2Name: newCaptain2Name.trim().toUpperCase(),
               captain2Phone: newCaptain2Phone.trim(),
               rosterLocked: Boolean(newTeamRosterLocked),
@@ -1679,48 +1681,78 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
           showMsg("Calendario Todos vs Todos regenerado (" + generated.length + " partidos)");
         };
 
+        const getCaptainEmailForPin = function (t) {
+          if (!t) return "";
+          if (t.captainMail && t.captainMail.includes("@")) return t.captainMail.trim();
+          if (t.captainEmail && t.captainEmail.includes("@")) return t.captainEmail.trim();
+          const capName = (t.captainName || "").trim().toUpperCase();
+          if (capName) {
+            const u = users.find(function (usr) {
+              return usr.email && usr.email.includes("@") && (usr.name || "").trim().toUpperCase() === capName;
+            });
+            if (u) return u.email.trim();
+          }
+          return "";
+        };
+
+        const handleSendVocaliaPin = function () {
+          if (!vocaliaTeamId) {
+            showMsg("❌ Selecciona primero tu equipo");
+            return;
+          }
+          const teamObj = teams.find(function (t) { return t.id === vocaliaTeamId; });
+          const targetEmail = getCaptainEmailForPin(teamObj);
+          if (!targetEmail) {
+            showMsg("❌ Este equipo no tiene correo registrado. Pide al Admin agregarlo en Editar Equipo.");
+            return;
+          }
+          const pin = String(Math.floor(100000 + Math.random() * 900000));
+          setVocaliaSentPin({
+            teamId: teamObj.id,
+            code: pin,
+            exp: Date.now() + 15 * 60 * 1000,
+            email: targetEmail
+          });
+          sendMail("clave_temporal", targetEmail, (teamObj.captainName || teamObj.name) + " (PIN de Vocalía)", pin);
+          showMsg("📧 PIN de 6 dígitos enviado al correo del capitán");
+        };
+
         const handleVocaliaCaptainLogin = function (e) {
           e.preventDefault();
-          const inputName = vocaliaCapInput.trim().toUpperCase();
-          const inputCel = vocaliaCelInput.trim();
-          if (!inputName || !inputCel) {
-            showMsg("❌ Ingresa el nombre del capitán y su celular");
+          if (!vocaliaTeamId) {
+            showMsg("❌ Selecciona tu equipo");
             return;
           }
-          if (inputName === "ADMIN" || inputName === "ADMIN@COPA.COM") {
-            sha256Hex(inputCel).then(function (hx) {
-              if (hx === ADMIN_HASH) {
-                setAuthUser({ name: "SUPER USUARIO", email: "admin@copa.com", role: "admin" });
-                setShowVocaliaLoginModal(false);
-                showMsg("👑 Modo Superusuario activado");
-              } else {
-                showMsg("❌ Credenciales incorrectas");
-              }
-            });
+          const pinClean = vocaliaPinInput.trim();
+          if (!pinClean) {
+            showMsg("❌ Ingresa el PIN enviado a tu correo");
             return;
           }
-          const matchedTeam = teams.find(function (t) {
-            const c1Name = (t.captainName || "").trim().toUpperCase();
-            const c1Phone = (t.captainEmail || "").trim();
-            const c2Name = (t.captain2Name || "").trim().toUpperCase();
-            const c2Phone = (t.captain2Phone || "").trim();
-            const matchCap1 = c1Name && c1Phone === inputCel && (c1Name === inputName || c1Name.includes(inputName) || inputName.includes(c1Name));
-            const matchCap2 = c2Name && c2Phone === inputCel && (c2Name === inputName || c2Name.includes(inputName) || inputName.includes(c2Name));
-            return matchCap1 || matchCap2;
-          });
+          if (!vocaliaSentPin || vocaliaSentPin.teamId !== vocaliaTeamId) {
+            showMsg("❌ Primero presiona 'Enviar PIN al correo'");
+            return;
+          }
+          if (Date.now() > vocaliaSentPin.exp) {
+            showMsg("⏳ El PIN expiró. Solicita uno nuevo.");
+            setVocaliaSentPin(null);
+            return;
+          }
+          if (pinClean !== vocaliaSentPin.code) {
+            showMsg("❌ PIN incorrecto. Revisa tu correo.");
+            return;
+          }
+          const matchedTeam = teams.find(function (t) { return t.id === vocaliaTeamId; });
           if (matchedTeam) {
             setVocaliaAuthCaptain({
-              captainName: inputName,
-              phone: inputCel,
+              captainName: matchedTeam.captainName || ("CAPITÁN " + matchedTeam.name),
+              phone: vocaliaSentPin.email,
               teamId: matchedTeam.id,
               teamName: matchedTeam.name
             });
             setShowVocaliaLoginModal(false);
-            setVocaliaCapInput("");
-            setVocaliaCelInput("");
+            setVocaliaPinInput("");
+            setVocaliaSentPin(null);
             showMsg("✅ Habilitado: " + matchedTeam.name);
-          } else {
-            showMsg("❌ Datos no coinciden con la hoja de inscripción");
           }
         };
 
@@ -3154,7 +3186,7 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
                 { id: "primera_fase", icon: "📅", label: "1ra Fase" },
                 { id: "segunda_fase", icon: "⚔️", label: "2da Fase" },
                 { id: "final", icon: "🏆", label: "Final" },
-                { id: "estadisticas", icon: "📈", label: "Estads" },
+                { id: "estadisticas", icon: "📈", label: "Cifras" },
                 { id: "vocalia", icon: "📋", label: "Vocalía" },
                 { id: "info", icon: "📢", label: "Info" }
               ].map(function (item) {
@@ -3169,58 +3201,62 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
               })
             ),
 
-            // MODAL 1: ACCESO DE CAPITÁN PARA VOCALÍA Y NÓMINA
+           // MODAL 1: ACCESO DE CAPITÁN PARA VOCALÍA Y NÓMINA (EQUIPO + PIN AL CORREO)
             showVocaliaLoginModal && h("div", { className: "fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4" },
               h("div", { className: "bg-white w-full max-w-sm rounded-3xl p-5 shadow-2xl space-y-4 border border-slate-100" },
                 h("div", { className: "flex justify-between items-center" },
                   h("div", null,
-                    h("span", { className: "text-[10px] font-black uppercase tracking-widest text-emerald-600 block" }, "HOJA DE INSCRIPCIÓN"),
+                    h("span", { className: "text-[10px] font-black uppercase tracking-widest text-emerald-600 block" }, "PIN DE VOCALÍA POR CORREO"),
                     h("h3", { className: "font-black text-base text-slate-800" }, "Acceso de Capitán (Nómina y Vocalía)")
                   ),
                   h("button", { onClick: function () { setShowVocaliaLoginModal(false); }, className: "text-slate-400 hover:text-slate-700 font-black text-lg" }, "✕")
                 ),
                 h("div", { className: "bg-emerald-50 border border-emerald-200 rounded-2xl p-3 text-[10px] text-emerald-900 space-y-1" },
-                  h("div", { className: "font-black uppercase text-emerald-800" }, "📌 Ejemplo de cómo llenar los datos (ficticio):"),
-                  h("div", null, "• ", h("b", null, "CAPITAN1:"), " PÉREZ GÓMEZ JUAN CARLOS"),
-                  h("div", null, "• ", h("b", null, "Contraseña (CELULAR):"), " 0999999999")
+                  h("div", { className: "font-black uppercase text-emerald-800" }, "📌 Pasos para ingresar:"),
+                  h("div", null, "1. Selecciona tu equipo de la lista."),
+                  h("div", null, "2. Presiona ", h("b", null, "Enviar PIN al correo"), " (llegará al correo del capitán registrado)."),
+                  h("div", null, "3. Ingresa el código de 6 dígitos recibido (válido 15 min).")
                 ),
                 h("form", { onSubmit: handleVocaliaCaptainLogin, className: "space-y-3" },
                   h("div", null,
-                    h("label", { className: "block text-[11px] font-extrabold text-slate-600 uppercase mb-1" }, "Capitán del Equipo"),
-                    h("input", {
-                      type: "text",
+                    h("label", { className: "block text-[11px] font-extrabold text-slate-600 uppercase mb-1" }, "Selecciona tu Equipo"),
+                    h("select", {
                       required: true,
-                      placeholder: "Ej. PÉREZ GÓMEZ JUAN CARLOS",
-                      value: vocaliaCapInput,
-                      onChange: function (e) { setVocaliaCapInput(e.target.value); },
-                      className: "w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs font-bold uppercase text-slate-800 outline-none"
-                    })
+                      value: vocaliaTeamId,
+                      onChange: function (e) { setVocaliaTeamId(e.target.value); setVocaliaSentPin(null); setVocaliaPinInput(""); },
+                      className: "w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-800 outline-none"
+                    },
+                      h("option", { value: "" }, "-- Elige tu equipo --"),
+                      teams.map(function (t) {
+                        return h("option", { key: t.id, value: t.id }, t.badge + " " + t.name);
+                      })
+                    )
+                  ),
+                  h("button", {
+                    type: "button",
+                    onClick: handleSendVocaliaPin,
+                    className: "w-full bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs py-2.5 rounded-xl shadow transition"
+                  }, vocaliaSentPin && vocaliaSentPin.teamId === vocaliaTeamId ? "🔄 Reenviar PIN al correo del Capitán" : "📧 Enviar PIN al correo del Capitán"),
+                  vocaliaSentPin && vocaliaSentPin.teamId === vocaliaTeamId && h("div", { className: "bg-teal-50 border border-teal-200 text-teal-800 text-[10px] font-bold p-2.5 rounded-xl text-center" },
+                    "✅ PIN enviado al correo registrado del capitán."
                   ),
                   h("div", null,
-                    h("label", { className: "block text-[11px] font-extrabold text-slate-600 uppercase mb-1" }, "Contraseña (CELULAR)"),
+                    h("label", { className: "block text-[11px] font-extrabold text-slate-600 uppercase mb-1" }, "PIN de Vocalía (6 dígitos)"),
                     h("input", {
-                      type: "password",
+                      type: "text",
+                      inputMode: "numeric",
+                      maxLength: 6,
                       required: true,
-                      placeholder: "Ej. 0999999999",
-                      value: vocaliaCelInput,
-                      onChange: function (e) { setVocaliaCelInput(e.target.value); },
-                      className: "w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-xs font-bold text-slate-800 outline-none"
+                      placeholder: "Ej. 482910",
+                      value: vocaliaPinInput,
+                      onChange: function (e) { setVocaliaPinInput(e.target.value); },
+                      className: "w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-center tracking-[0.35em] text-sm font-black text-slate-800 outline-none"
                     })
                   ),
-                  h("div", { className: "flex gap-2 pt-1" },
-                    h("button", {
-                      type: "button",
-                      onClick: function () {
-                        setVocaliaCapInput("PÉREZ GÓMEZ JUAN CARLOS");
-                        setVocaliaCelInput("0999999999");
-                      },
-                      className: "bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[10px] px-3 py-2.5 rounded-xl"
-                    }, "Autocompletar Ej."),
-                    h("button", {
-                      type: "submit",
-                      className: "flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs py-2.5 rounded-xl shadow-lg"
-                    }, "🔓 HABILITAR CAPITÁN")
-                  )
+                  h("button", {
+                    type: "submit",
+                    className: "w-full bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs py-3 rounded-xl shadow-lg"
+                  }, "🔓 HABILITAR CAPITÁN")
                 )
               )
             ),
@@ -3291,11 +3327,14 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
                       h("label", { className: "block text-xs font-bold text-slate-600 mb-1" }, "CAPITAN 1"),
                       h("input", { type: "text", placeholder: "Ej. PÉREZ GÓMEZ JUAN CARLOS", value: newCaptainName, onChange: function (e) { setNewCaptainName(e.target.value); }, className: "w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold uppercase text-slate-800" })
                     ),
-                    h("div", null,
+                   h("div", null,
                       h("label", { className: "block text-xs font-bold text-slate-600 mb-1" }, "CELULAR CAPITAN 1 (Clave)"),
                       h("input", { type: "text", placeholder: "Ej. 0999999999", value: newCaptainEmail, onChange: function (e) { setNewCaptainEmail(e.target.value); }, className: "w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold text-slate-800" })
+                    ),
+                    h("div", null,
+                      h("label", { className: "block text-xs font-bold text-slate-600 mb-1" }, "CORREO CAPITÁN 1 (Para PIN de Vocalía)"),
+                      h("input", { type: "email", placeholder: "capitan@correo.com", value: newCaptainMail, onChange: function (e) { setNewCaptainMail(e.target.value); }, className: "w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold text-slate-800" })
                     )
-                  ),
 
                   // GESTIÓN DE NÓMINA MANUAL Y POR ARCHIVO
                   h("div", { className: "bg-teal-50/70 p-3 rounded-2xl border border-teal-200 space-y-3" },
