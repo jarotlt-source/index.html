@@ -1348,6 +1348,9 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
           setNewTeamLogoUrl(t.logoUrl || "");
           setNewCaptainName(t.captainName || "");
           setNewCaptainEmail(t.captainEmail || "");
+          setNewCaptainName(t.captainName || "");
+          setNewCaptainEmail(t.captainEmail || "");
+          setNewCaptainMail(t.captainMail || "");
           setNewCaptain2Name(t.captain2Name || "");
           setNewCaptain2Phone(t.captain2Phone || "");
           setNewTeamRosterLocked(Boolean(t.rosterLocked));
@@ -2487,9 +2490,9 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
                       setNewTeamBadge("⚽");
                       setNewTeamLogoUrl("");
                       setNewCaptainName("");
+                      setNewCaptainName("");
                       setNewCaptainEmail("");
-                      setNewCaptain2Name("");
-                      setNewCaptain2Phone("");
+                      setNewCaptainMail("");
                       setNewTeamRosterLocked(false);
                       setImportedPlayers([]);
                       setExcelStatus("");
@@ -3335,6 +3338,7 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
                       h("label", { className: "block text-xs font-bold text-slate-600 mb-1" }, "CORREO CAPITÁN 1 (Para PIN de Vocalía)"),
                       h("input", { type: "email", placeholder: "capitan@correo.com", value: newCaptainMail, onChange: function (e) { setNewCaptainMail(e.target.value); }, className: "w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold text-slate-800" })
                     )
+                  ),
 
                   // GESTIÓN DE NÓMINA MANUAL Y POR ARCHIVO
                   h("div", { className: "bg-teal-50/70 p-3 rounded-2xl border border-teal-200 space-y-3" },
