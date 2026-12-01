@@ -2871,6 +2871,74 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
                     })
                   )
                 ),
+                // FAIR PLAY (EQUIPO CON MENOS TARJETAS)
+                (function () {
+                  const fpList = standings.map(function (t) {
+                    const tPlayers = allPlayers.filter(function (p) { return p.teamId === t.id; });
+                    const yellow = tPlayers.reduce(function (acc, p) { return acc + (p.yellow || 0); }, 0);
+                    const red = tPlayers.reduce(function (acc, p) { return acc + (p.red || 0); }, 0);
+                    return {
+                      id: t.id,
+                      name: t.name,
+                      badge: t.badge,
+                      logoUrl: t.logoUrl,
+                      pj: t.pj || 0,
+                      yellow: yellow,
+                      red: red,
+                      total: yellow + red,
+                      ptsFp: yellow + red * 3
+                    };
+                  }).sort(function (a, b) {
+                    const aPlayed = a.pj > 0 ? 0 : 1;
+                    const bPlayed = b.pj > 0 ? 0 : 1;
+                    if (aPlayed !== bPlayed) return aPlayed - bPlayed;
+                    return a.ptsFp - b.ptsFp || a.total - b.total || a.red - b.red || b.pj - a.pj || a.name.localeCompare(b.name);
+                  });
+                  const leaderFp = fpList[0];
+                  return h("div", { className: "bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden" },
+                    h("div", { className: "bg-teal-800 text-white px-3 py-2.5 text-xs font-black flex justify-between items-center" },
+                      h("span", null, "🤝 FAIR PLAY (MENOS TARJETAS)"),
+                      h("span", { className: "text-teal-200 text-[10px]" }, "🟨 1 pt · 🟥 3 pts")
+                    ),
+                    leaderFp && h("div", { className: "bg-emerald-50 border-b border-emerald-200 p-3 flex items-center justify-between gap-2" },
+                      h("div", { className: "flex items-center gap-2.5 min-w-0" },
+                        h("span", { className: "text-xl shrink-0" }, "🏅"),
+                        leaderFp.logoUrl
+                          ? h("img", { src: leaderFp.logoUrl, alt: "", className: "w-8 h-8 object-contain shrink-0" })
+                          : h("span", { className: "text-2xl shrink-0" }, leaderFp.badge),
+                        h("div", { className: "min-w-0" },
+                          h("div", { className: "text-[10px] font-black uppercase text-emerald-700" }, "Líder Fair Play"),
+                          h("div", { className: "text-xs font-black text-slate-900 truncate" }, leaderFp.name),
+                          h("div", { className: "text-[10px] text-slate-500 font-bold" }, leaderFp.pj + " PJ · " + leaderFp.total + " tarjeta(s) en total")
+                        )
+                      ),
+                      h("div", { className: "flex gap-1.5 shrink-0" },
+                        h("span", { className: "bg-yellow-100 text-yellow-800 text-[10px] font-black px-2 py-0.5 rounded border border-yellow-300" }, "🟨 " + leaderFp.yellow),
+                        h("span", { className: "bg-rose-100 text-rose-800 text-[10px] font-black px-2 py-0.5 rounded border border-rose-300" }, "🟥 " + leaderFp.red)
+                      )
+                    ),
+                    h("div", { className: "divide-y divide-slate-100 max-h-64 overflow-y-auto" },
+                      fpList.map(function (t, idx) {
+                        return h("div", { key: t.id, className: "p-2.5 flex items-center justify-between gap-2 " + (idx === 0 ? "bg-emerald-50/40" : "") },
+                          h("div", { className: "flex items-center gap-2.5 min-w-0" },
+                            h("span", { className: "w-5 h-5 rounded-full text-[10px] font-black flex items-center justify-center shrink-0 " + (idx === 0 ? "bg-emerald-600 text-white" : "bg-slate-100 text-slate-500") }, idx + 1),
+                            t.logoUrl
+                              ? h("img", { src: t.logoUrl, alt: "", className: "w-5 h-5 object-contain shrink-0" })
+                              : h("span", { className: "text-base shrink-0" }, t.badge),
+                            h("div", { className: "min-w-0" },
+                              h("div", { className: "text-[11px] font-extrabold text-slate-800 truncate" }, t.name),
+                              h("div", { className: "text-[9px] text-slate-400 font-bold" }, t.pj + " PJ · Total: " + t.total)
+                            )
+                          ),
+                          h("div", { className: "flex gap-1.5 shrink-0" },
+                            h("span", { className: "bg-yellow-100 text-yellow-800 text-[10px] font-bold px-2 py-0.5 rounded border border-yellow-300" }, "🟨 " + t.yellow),
+                            h("span", { className: "bg-rose-100 text-rose-800 text-[10px] font-bold px-2 py-0.5 rounded border border-rose-300" }, "🟥 " + t.red)
+                          )
+                        );
+                      })
+                    )
+                  );
+                })(),
                 renderAudit()
               ),
 
