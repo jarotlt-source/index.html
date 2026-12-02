@@ -1776,36 +1776,223 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
         const seed7 = allFirstPhaseFinished ? standings[6] || placeholderTeam : placeholderTeam;
         const seed8 = allFirstPhaseFinished ? standings[7] || placeholderTeam : placeholderTeam;
 
-        const qf1W = qf1.s1 === qf1.s2 ? placeholderTeam : (qf1.s1 > qf1.s2 ? seed1 : seed8);
-        const qf2W = qf2.s1 === qf2.s2 ? placeholderTeam : (qf2.s1 > qf2.s2 ? seed4 : seed5);
-        const qf3W = qf3.s1 === qf3.s2 ? placeholderTeam : (qf3.s1 > qf3.s2 ? seed2 : seed7);
-        const qf4W = qf4.s1 === qf4.s2 ? placeholderTeam : (qf4.s1 > qf4.s2 ? seed3 : seed6);
-        const semi1W = semi1.s1 === semi1.s2 ? placeholderTeam : (semi1.s1 > semi1.s2 ? qf1W : qf2W);
-        const semi2W = semi2.s1 === semi2.s2 ? placeholderTeam : (semi2.s1 > semi2.s2 ? qf3W : qf4W);
-        const semi1L = semi1.s1 === semi1.s2 ? placeholderTeam : (semi1.s1 > semi1.s2 ? qf2W : qf1W);
-        const semi2L = semi2.s1 === semi2.s2 ? placeholderTeam : (semi2.s1 > semi2.s2 ? qf4W : qf3W);
+        const getKnockoutWinner = function (st, tA, tB) {
+          if (!st) return placeholderTeam;
+          if (st.s1 > st.s2) return tA;
+          if (st.s2 > st.s1) return tB;
+          const p1 = st.p1 || 0, p2 = st.p2 || 0;
+          if (p1 > p2) return tA;
+          if (p2 > p1) return tB;
+          return placeholderTeam;
+        };
+        const getKnockoutLoser = function (st, tA, tB) {
+          const w = getKnockoutWinner(st, tA, tB);
+          if (w === placeholderTeam) return placeholderTeam;
+          return w === tA ? tB : tA;
+        };
+        const isKnockoutDecided = function (st) {
+          if (!st) return false;
+          return st.s1 !== st.s2 || (st.p1 || 0) !== (st.p2 || 0);
+        };
+        const stepKnockout = function (st, setter, field, delta) {
+          const next = Object.assign({}, st, { [field]: Math.max(0, (st[field] || 0) + delta) });
+          if ((field === "s1" || field === "s2") && next.s1 !== next.s2) {
+            next.p1 = 0;
+            next.p2 = 0;
+          }
+          setter(next);
+        };
+
+        const qf1W = getKnockoutWinner(qf1, seed1, seed8);
+        const qf2W = getKnockoutWinner(qf2, seed4, seed5);
+        const qf3W = getKnockoutWinner(qf3, seed2, seed7);
+        const qf4W = getKnockoutWinner(qf4, seed3, seed6);
+        const semi1W = getKnockoutWinner(semi1, qf1W, qf2W);
+        const semi2W = getKnockoutWinner(semi2, qf3W, qf4W);
+        const semi1L = getKnockoutLoser(semi1, qf1W, qf2W);
+        const semi2L = getKnockoutLoser(semi2, qf3W, qf4W);
+
+        const renderGoldBracket = function () {
+          const goldBg = {
+            backgroundColor: "#070709",
+            backgroundImage: "radial-gradient(rgba(212,175,55,0.22) 1px, transparent 1px)",
+            backgroundSize: "14px 14px"
+          };
+          const crest = function (t, sz) {
+            return t.logoUrl
+              ? h("img", { src: t.logoUrl, alt: "", className: (sz || "w-9 h-9") + " object-contain shrink-0" })
+              : h("span", { className: (sz === "w-11 h-11" ? "text-3xl" : "text-2xl") + " leading-none shrink-0" }, t.badge);
+          };
+          const semiRow = function (t, st, setter, field) {
+            return h("div", { className: "flex items-center justify-between gap-2 py-1" },
+              h("div", { className: "flex items-center gap-2 min-w-0 flex-1" },
+                crest(t, "w-9 h-9"),
+                h("span", { className: "text-[11px] font-black uppercase tracking-wide text-white leading-tight truncate" }, t.name)
+              ),
+              h("div", { className: "flex items-center gap-1 shrink-0" },
+                isSuperAdmin && h("button", { onClick: function () { stepKnockout(st, setter, field, -1); }, className: "w-5 h-5 rounded bg-white/10 hover:bg-white/20 text-[#e7c777] font-black text-xs leading-none" }, "−"),
+                h("span", { className: "w-5 text-center font-black text-sm text-[#f3d98b]" }, st[field] || 0),
+                isSuperAdmin && h("button", { onClick: function () { stepKnockout(st, setter, field, 1); }, className: "w-5 h-5 rounded bg-[#c8a055] hover:bg-[#d9b366] text-slate-950 font-black text-xs leading-none" }, "+")
+              )
+            );
+          };
+          const penStrip = function (st, setter, compact) {
+            if (st.s1 !== st.s2) return null;
+            const p1 = st.p1 || 0, p2 = st.p2 || 0;
+            const show = isSuperAdmin || p1 > 0 || p2 > 0;
+            if (!show) return null;
+            return h("div", { className: "mt-1.5 pt-1.5 border-t border-[#c8a055]/30 flex items-center justify-between gap-1 text-[10px]" },
+              h("span", { className: "text-[#d4af37] font-black uppercase tracking-wider" }, "⚽ PEN"),
+              h("div", { className: "flex items-center gap-1" },
+                isSuperAdmin && h("button", { onClick: function () { stepKnockout(st, setter, "p1", -1); }, className: "w-4 h-4 rounded bg-white/10 text-[#f3d98b] font-black leading-none" }, "−"),
+                h("span", { className: "font-black text-white px-1" }, p1),
+                isSuperAdmin && h("button", { onClick: function () { stepKnockout(st, setter, "p1", 1); }, className: "w-4 h-4 rounded bg-[#c8a055] text-slate-950 font-black leading-none" }, "+"),
+                h("span", { className: "text-[#c8a055] font-bold" }, "-"),
+                isSuperAdmin && h("button", { onClick: function () { stepKnockout(st, setter, "p2", -1); }, className: "w-4 h-4 rounded bg-white/10 text-[#f3d98b] font-black leading-none" }, "−"),
+                h("span", { className: "font-black text-white px-1" }, p2),
+                isSuperAdmin && h("button", { onClick: function () { stepKnockout(st, setter, "p2", 1); }, className: "w-4 h-4 rounded bg-[#c8a055] text-slate-950 font-black leading-none" }, "+")
+              )
+            );
+          };
+          const semiCard = function (tA, tB, st, setter) {
+            return h("div", { className: "w-[215px] bg-[#0c0d11]/95 border border-[#c8a055]/75 rounded-xl p-3 shadow-[0_0_20px_rgba(0,0,0,0.65)] shrink-0" },
+              semiRow(tA, st, setter, "s1"),
+              h("div", { className: "flex items-center gap-2 my-1.5" },
+                h("div", { className: "flex-1 h-px bg-[#c8a055]/45" }),
+                h("span", { className: "text-[10px] font-black tracking-widest text-[#d4af37]" }, "VS"),
+                h("div", { className: "flex-1 h-px bg-[#c8a055]/45" })
+              ),
+              semiRow(tB, st, setter, "s2"),
+              penStrip(st, setter, true)
+            );
+          };
+          const finalistSlot = function (t, label) {
+            const isTbd = t === placeholderTeam;
+            return h("div", { className: "w-[88px] h-[160px] bg-[#0c0d11]/95 border border-[#c8a055]/80 rounded-xl p-2 flex flex-col items-center justify-center text-center gap-1.5 shadow-inner shrink-0" },
+              isTbd
+                ? h("span", { className: "text-[9px] font-black uppercase tracking-wider text-[#c8a055]/60" }, label)
+                : h(React.Fragment, null,
+                    crest(t, "w-11 h-11"),
+                    h("span", { className: "text-[9px] font-black uppercase text-white leading-tight break-words w-full" }, t.name)
+                  )
+            );
+          };
+          const finalDecided = isKnockoutDecided(finalScore);
+          const finalWinner = getKnockoutWinner(finalScore, semi1W, semi2W);
+          return h("div", { style: goldBg, className: "rounded-3xl border border-[#c8a055]/50 p-4 sm:p-6 shadow-2xl text-white overflow-hidden" },
+            h("div", { className: "text-center mb-5" },
+              h("h2", { className: "text-2xl sm:text-3xl font-black tracking-[0.2em] text-transparent bg-clip-text bg-gradient-to-b from-[#f7e29c] via-[#d4af37] to-[#9b7428]" }, "SEMIFINALES"),
+              h("div", { className: "flex items-center justify-center gap-2 mt-1.5" },
+                h("div", { className: "w-16 h-px bg-gradient-to-r from-transparent to-[#c8a055]" }),
+                h("span", { className: "text-[#d4af37] text-[10px]" }, "◆"),
+                h("div", { className: "w-16 h-px bg-gradient-to-l from-transparent to-[#c8a055]" })
+              )
+            ),
+            h("div", { className: "overflow-x-auto pb-2" },
+              h("div", { className: "min-w-[690px] max-w-[760px] mx-auto" },
+                h("div", { className: "flex items-center justify-center" },
+                  semiCard(qf1W, qf2W, semi1, setSemi1),
+                  h("div", { className: "w-6 h-px bg-[#c8a055]/75 shrink-0" }),
+                  finalistSlot(semi1W, "Finalista 1"),
+                  h("div", { className: "w-4 h-px bg-[#c8a055]/60 shrink-0" }),
+                  h("div", { className: "w-[74px] flex flex-col items-center justify-center shrink-0" },
+                    h("div", { className: "text-5xl drop-shadow-[0_0_16px_rgba(212,175,55,0.65)] select-none" }, "🏆")
+                  ),
+                  h("div", { className: "w-4 h-px bg-[#c8a055]/60 shrink-0" }),
+                  finalistSlot(semi2W, "Finalista 2"),
+                  h("div", { className: "w-6 h-px bg-[#c8a055]/75 shrink-0" }),
+                  semiCard(qf3W, qf4W, semi2, setSemi2)
+                ),
+                h("div", { className: "flex justify-center" },
+                  h("div", { className: "w-[196px] h-7 border-l border-r border-b border-[#c8a055]/75 rounded-b-xl" })
+                ),
+                h("div", { className: "flex justify-center" },
+                  h("div", { className: "w-px h-4 bg-[#c8a055]/75" })
+                ),
+                h("div", { className: "w-[270px] mx-auto bg-[#0c0d11]/95 border-2 border-[#d4af37]/85 rounded-2xl p-3.5 shadow-[0_0_24px_rgba(212,175,55,0.2)] space-y-2" },
+                  h("div", { className: "flex items-center justify-between gap-2" },
+                    h("div", { className: "flex flex-col items-center w-1/3 text-center gap-1" },
+                      crest(semi1W, "w-9 h-9"),
+                      h("span", { className: "text-[9px] font-black uppercase text-white leading-tight" }, semi1W.name)
+                    ),
+                    h("div", { className: "w-1/3 text-center" },
+                      h("div", { className: "text-2xl font-black text-[#f3d98b] tracking-wider" }, (finalScore.s1 || 0) + " - " + (finalScore.s2 || 0)),
+                      finalScore.s1 === finalScore.s2 && ((finalScore.p1 || 0) > 0 || (finalScore.p2 || 0) > 0) &&
+                        h("div", { className: "text-[10px] font-black text-amber-300" }, "(" + (finalScore.p1 || 0) + " - " + (finalScore.p2 || 0) + " pen)")
+                    ),
+                    h("div", { className: "flex flex-col items-center w-1/3 text-center gap-1" },
+                      crest(semi2W, "w-9 h-9"),
+                      h("span", { className: "text-[9px] font-black uppercase text-white leading-tight" }, semi2W.name)
+                    )
+                  ),
+                  isSuperAdmin && h("div", { className: "flex justify-between items-center pt-1.5 border-t border-[#c8a055]/30" },
+                    h("div", { className: "flex gap-1.5" },
+                      h("button", { onClick: function () { stepKnockout(finalScore, setFinalScore, "s1", -1); }, className: "w-6 h-6 rounded bg-white/10 hover:bg-white/20 text-[#f3d98b] font-black text-xs" }, "−"),
+                      h("button", { onClick: function () { stepKnockout(finalScore, setFinalScore, "s1", 1); }, className: "w-6 h-6 rounded bg-[#c8a055] text-slate-950 font-black text-xs" }, "+")
+                    ),
+                    h("span", { className: "text-[9px] font-bold text-[#c8a055] uppercase" }, "Goles"),
+                    h("div", { className: "flex gap-1.5" },
+                      h("button", { onClick: function () { stepKnockout(finalScore, setFinalScore, "s2", -1); }, className: "w-6 h-6 rounded bg-white/10 hover:bg-white/20 text-[#f3d98b] font-black text-xs" }, "−"),
+                      h("button", { onClick: function () { stepKnockout(finalScore, setFinalScore, "s2", 1); }, className: "w-6 h-6 rounded bg-[#c8a055] text-slate-950 font-black text-xs" }, "+")
+                    )
+                  ),
+                  penStrip(finalScore, setFinalScore, false),
+                  finalDecided && h("div", { className: "bg-gradient-to-r from-[#b8892a] via-[#e5c158] to-[#b8892a] text-slate-950 rounded-xl py-1.5 px-2 text-center font-black text-[11px] tracking-wide" },
+                    "🏆 CAMPEÓN: " + finalWinner.name
+                  )
+                ),
+                h("div", { className: "text-center mt-3" },
+                  h("div", { className: "text-[#d4af37] text-[9px] mb-0.5" }, "◆"),
+                  h("div", { className: "flex items-center justify-center gap-3" },
+                    h("div", { className: "w-14 h-px bg-[#c8a055]/60" }),
+                    h("span", { className: "text-xs font-black tracking-[0.3em] text-[#d4af37]" }, "FINAL"),
+                    h("div", { className: "w-14 h-px bg-[#c8a055]/60" })
+                  )
+                )
+              )
+            )
+          );
+        };
+
         const renderThird = function () {
-          const step = function (f, d) { return function () { setThirdScore(Object.assign({}, thirdScore, { [f]: Math.max(0, thirdScore[f] + d) })); }; };
           const side = function (t) {
             return h("div", { className: "flex flex-col items-center w-1/3" },
               t.logoUrl ? h("img", { src: t.logoUrl, className: "w-12 h-12 object-contain mb-1", alt: "" }) : h("span", { className: "text-4xl mb-1" }, t.badge),
               h("span", { className: "text-[10px] font-black text-slate-800 text-center leading-tight" }, t.name));
           };
-          const btn = function (f, d) { return h("button", { onClick: step(f, d), className: "w-8 h-8 bg-orange-200 rounded-full font-black text-orange-900" }, d > 0 ? "+" : "−"); };
-          const decided = thirdScore.s1 !== thirdScore.s2;
-          const w3 = thirdScore.s1 > thirdScore.s2 ? semi1L : semi2L;
-          const w4 = thirdScore.s1 > thirdScore.s2 ? semi2L : semi1L;
+          const btn = function (f, d) { return h("button", { onClick: function () { stepKnockout(thirdScore, setThirdScore, f, d); }, className: "w-8 h-8 bg-orange-200 rounded-full font-black text-orange-900" }, d > 0 ? "+" : "−"); };
+          const decided = isKnockoutDecided(thirdScore);
+          const w3 = getKnockoutWinner(thirdScore, semi1L, semi2L);
+          const w4 = getKnockoutLoser(thirdScore, semi1L, semi2L);
           return h("div", { className: "bg-gradient-to-br from-orange-300 via-orange-400 to-orange-500 p-6 rounded-3xl shadow-xl text-center space-y-4" },
             h("div", { className: "text-orange-950 font-black tracking-widest text-lg" }, "🥉 TERCER Y CUARTO PUESTO"),
             h("div", { className: "bg-white/95 rounded-2xl p-4 space-y-3 border-2 border-orange-200" },
               h("div", { className: "flex justify-between items-center" }, side(semi1L),
                 h("div", { className: "w-1/3 text-center" },
                   h("div", { className: "text-[10px] font-extrabold text-slate-400" }, "MARCADOR"),
-                  h("div", { className: "text-3xl font-black text-slate-900 flex justify-center gap-2" }, h("span", null, thirdScore.s1), "-", h("span", null, thirdScore.s2))),
+                  h("div", { className: "text-3xl font-black text-slate-900 flex justify-center gap-2" }, h("span", null, thirdScore.s1), "-", h("span", null, thirdScore.s2)),
+                  thirdScore.s1 === thirdScore.s2 && ((thirdScore.p1 || 0) > 0 || (thirdScore.p2 || 0) > 0) &&
+                    h("div", { className: "text-[11px] font-black text-orange-700" }, "(" + (thirdScore.p1 || 0) + " - " + (thirdScore.p2 || 0) + " pen)")
+                ),
                 side(semi2L)),
               isSuperAdmin && h("div", { className: "flex justify-between px-4" },
                 h("div", { className: "flex gap-2" }, btn("s1", -1), btn("s1", 1)),
-                h("div", { className: "flex gap-2" }, btn("s2", -1), btn("s2", 1)))),
+                h("div", { className: "flex gap-2" }, btn("s2", -1), btn("s2", 1))),
+              thirdScore.s1 === thirdScore.s2 && (isSuperAdmin || (thirdScore.p1 || 0) > 0 || (thirdScore.p2 || 0) > 0) &&
+                h("div", { className: "pt-2 border-t border-orange-200 flex items-center justify-between px-2 text-xs" },
+                  h("div", { className: "flex items-center gap-1.5" },
+                    isSuperAdmin && h("button", { onClick: function () { stepKnockout(thirdScore, setThirdScore, "p1", -1); }, className: "w-6 h-6 bg-slate-200 rounded-full font-black" }, "−"),
+                    h("span", { className: "font-black text-orange-900" }, thirdScore.p1 || 0),
+                    isSuperAdmin && h("button", { onClick: function () { stepKnockout(thirdScore, setThirdScore, "p1", 1); }, className: "w-6 h-6 bg-orange-500 text-white rounded-full font-black" }, "+")
+                  ),
+                  h("span", { className: "text-[10px] font-black text-orange-800 uppercase" }, "⚽ Penales"),
+                  h("div", { className: "flex items-center gap-1.5" },
+                    isSuperAdmin && h("button", { onClick: function () { stepKnockout(thirdScore, setThirdScore, "p2", -1); }, className: "w-6 h-6 bg-slate-200 rounded-full font-black" }, "−"),
+                    h("span", { className: "font-black text-orange-900" }, thirdScore.p2 || 0),
+                    isSuperAdmin && h("button", { onClick: function () { stepKnockout(thirdScore, setThirdScore, "p2", 1); }, className: "w-6 h-6 bg-orange-500 text-white rounded-full font-black" }, "+")
+                  )
+                )
+            ),
             decided && h("div", { className: "bg-slate-900 text-white p-3 rounded-xl text-sm font-black" }, "🥉 3º: ", w3.name, "  •  4º: ", w4.name));
         };
         // ===== DETALLE DE EQUIPO Y MARCADOR ESTILO PROFESIONAL =====
@@ -2000,7 +2187,7 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
           } catch (e) {}
         };
         const toggleTv = function () { document.body.classList.toggle("tno-tv"); };
-        const champion = finalScore.s1 === finalScore.s2 ? placeholderTeam : (finalScore.s1 > finalScore.s2 ? semi1W : semi2W);
+        const champion = getKnockoutWinner(finalScore, semi1W, semi2W);
 
         const activeVocaliaMatch = matches.find(function (m) { return m.id === vocaliaMatchId; });
         const canEditVocalia = Boolean(
@@ -2716,7 +2903,7 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
                 h("div", { className: "bg-emerald-900 text-emerald-100 p-3 rounded-2xl shadow-sm flex justify-between items-center" },
                   h("div", null,
                     h("h2", { className: "text-sm font-black tracking-widest uppercase" }, "Segunda Fase: Pierde Sale"),
-                    h("p", { className: "text-[10px] font-semibold opacity-80" }, "El Top 8 avanza a llaves de eliminación directa.")
+                    h("p", { className: "text-[10px] font-semibold opacity-80" }, "El Top 8 avanza a llaves de eliminación directa (con penales en caso de empate).")
                   ),
                   isSuperAdmin && h("button", {
                     onClick: function () {
@@ -2737,101 +2924,51 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
                     { label: "LLAVE C • 2° vs 7°", teamA: seed2, rankA: "2°", teamB: seed7, rankB: "7°", state: qf3, setter: setQf3, winner: qf3W },
                     { label: "LLAVE D • 3° vs 6°", teamA: seed3, rankA: "3°", teamB: seed6, rankB: "6°", state: qf4, setter: setQf4, winner: qf4W }
                   ].map(function (tie, idx) {
+                    const tied = tie.state.s1 === tie.state.s2;
+                    const p1 = tie.state.p1 || 0, p2 = tie.state.p2 || 0;
+                    const decided = isKnockoutDecided(tie.state);
                     return h("div", { key: idx, className: "bg-slate-50 p-2.5 rounded-xl border border-slate-200 space-y-1.5" },
                       h("div", { className: "flex justify-between items-center text-[10px] font-bold text-slate-400" },
                         h("span", null, tie.label),
-                        tie.state.s1 !== tie.state.s2 && h("span", { className: "text-emerald-700" }, "Pasa: ", tie.winner.name)
+                        decided && h("span", { className: "text-emerald-700" }, "Pasa: ", tie.winner.name, tied ? " (Pen)" : "")
                       ),
                       h("div", { className: "flex justify-between items-center" },
                         h("span", { className: "text-[11px] font-bold truncate max-w-[160px] text-slate-800" }, tie.rankA, " ", tie.teamA.badge, " ", tie.teamA.name),
                         h("div", { className: "flex items-center gap-1.5" },
-                          h("button", { disabled: !isSuperAdmin, onClick: function () { tie.setter(Object.assign({}, tie.state, { s1: Math.max(0, tie.state.s1 - 1) })); }, className: "w-6 h-6 bg-slate-200 rounded font-bold disabled:opacity-40" }, "-"),
+                          h("button", { disabled: !isSuperAdmin, onClick: function () { stepKnockout(tie.state, tie.setter, "s1", -1); }, className: "w-6 h-6 bg-slate-200 rounded font-bold disabled:opacity-40" }, "-"),
                           h("span", { className: "font-extrabold text-sm w-4 text-center text-slate-900" }, tie.state.s1),
-                          h("button", { disabled: !isSuperAdmin, onClick: function () { tie.setter(Object.assign({}, tie.state, { s1: tie.state.s1 + 1 })); }, className: "w-6 h-6 bg-emerald-600 text-white rounded font-bold disabled:opacity-40" }, "+")
+                          h("button", { disabled: !isSuperAdmin, onClick: function () { stepKnockout(tie.state, tie.setter, "s1", 1); }, className: "w-6 h-6 bg-emerald-600 text-white rounded font-bold disabled:opacity-40" }, "+")
                         )
                       ),
                       h("div", { className: "flex justify-between items-center" },
                         h("span", { className: "text-[11px] font-bold truncate max-w-[160px] text-slate-800" }, tie.rankB, " ", tie.teamB.badge, " ", tie.teamB.name),
                         h("div", { className: "flex items-center gap-1.5" },
-                          h("button", { disabled: !isSuperAdmin, onClick: function () { tie.setter(Object.assign({}, tie.state, { s2: Math.max(0, tie.state.s2 - 1) })); }, className: "w-6 h-6 bg-slate-200 rounded font-bold disabled:opacity-40" }, "-"),
+                          h("button", { disabled: !isSuperAdmin, onClick: function () { stepKnockout(tie.state, tie.setter, "s2", -1); }, className: "w-6 h-6 bg-slate-200 rounded font-bold disabled:opacity-40" }, "-"),
                           h("span", { className: "font-extrabold text-sm w-4 text-center text-slate-900" }, tie.state.s2),
-                          h("button", { disabled: !isSuperAdmin, onClick: function () { tie.setter(Object.assign({}, tie.state, { s2: tie.state.s2 + 1 })); }, className: "w-6 h-6 bg-emerald-600 text-white rounded font-bold disabled:opacity-40" }, "+")
+                          h("button", { disabled: !isSuperAdmin, onClick: function () { stepKnockout(tie.state, tie.setter, "s2", 1); }, className: "w-6 h-6 bg-emerald-600 text-white rounded font-bold disabled:opacity-40" }, "+")
+                        )
+                      ),
+                      tied && (isSuperAdmin || p1 > 0 || p2 > 0) && h("div", { className: "pt-1.5 mt-1 border-t border-slate-200 flex items-center justify-between text-[10px]" },
+                        h("span", { className: "font-black text-amber-700 uppercase" }, "⚽ Penales"),
+                        h("div", { className: "flex items-center gap-1.5" },
+                          isSuperAdmin && h("button", { onClick: function () { stepKnockout(tie.state, tie.setter, "p1", -1); }, className: "w-5 h-5 bg-slate-200 rounded font-black" }, "−"),
+                          h("span", { className: "font-black text-slate-900" }, p1),
+                          isSuperAdmin && h("button", { onClick: function () { stepKnockout(tie.state, tie.setter, "p1", 1); }, className: "w-5 h-5 bg-amber-500 text-white rounded font-black" }, "+"),
+                          h("span", { className: "text-slate-400 font-bold" }, "-"),
+                          isSuperAdmin && h("button", { onClick: function () { stepKnockout(tie.state, tie.setter, "p2", -1); }, className: "w-5 h-5 bg-slate-200 rounded font-black" }, "−"),
+                          h("span", { className: "font-black text-slate-900" }, p2),
+                          isSuperAdmin && h("button", { onClick: function () { stepKnockout(tie.state, tie.setter, "p2", 1); }, className: "w-5 h-5 bg-amber-500 text-white rounded font-black" }, "+")
                         )
                       )
                     );
                   })
                 ),
-                h("div", { className: "bg-white p-3 rounded-2xl border border-slate-200 shadow-sm space-y-2" },
-                  h("h3", { className: "text-xs font-black uppercase text-slate-800 tracking-wider" }, "⚡ Semifinales"),
-                  [
-                    { label: "SEMI 1 • Gan. A vs Gan. B", teamA: qf1W, teamB: qf2W, state: semi1, setter: setSemi1, winner: semi1W },
-                    { label: "SEMI 2 • Gan. C vs Gan. D", teamA: qf3W, teamB: qf4W, state: semi2, setter: setSemi2, winner: semi2W }
-                  ].map(function (tie, idx) {
-                    return h("div", { key: idx, className: "bg-slate-50 p-2.5 rounded-xl border border-slate-200 space-y-1.5" },
-                      h("div", { className: "flex justify-between items-center text-[10px] font-bold text-slate-400" },
-                        h("span", null, tie.label),
-                        tie.state.s1 !== tie.state.s2 && h("span", { className: "text-emerald-700" }, "Finalista: ", tie.winner.name)
-                      ),
-                      h("div", { className: "flex justify-between items-center" },
-                        h("span", { className: "text-[11px] font-bold truncate max-w-[160px] text-slate-800" }, tie.teamA.badge, " ", tie.teamA.name),
-                        h("div", { className: "flex items-center gap-1.5" },
-                          h("button", { disabled: !isSuperAdmin, onClick: function () { tie.setter(Object.assign({}, tie.state, { s1: Math.max(0, tie.state.s1 - 1) })); }, className: "w-6 h-6 bg-slate-200 rounded font-bold disabled:opacity-40" }, "-"),
-                          h("span", { className: "font-extrabold text-sm w-4 text-center text-slate-900" }, tie.state.s1),
-                          h("button", { disabled: !isSuperAdmin, onClick: function () { tie.setter(Object.assign({}, tie.state, { s1: tie.state.s1 + 1 })); }, className: "w-6 h-6 bg-emerald-600 text-white rounded font-bold disabled:opacity-40" }, "+")
-                        )
-                      ),
-                      h("div", { className: "flex justify-between items-center" },
-                        h("span", { className: "text-[11px] font-bold truncate max-w-[160px] text-slate-800" }, tie.teamB.badge, " ", tie.teamB.name),
-                        h("div", { className: "flex items-center gap-1.5" },
-                          h("button", { disabled: !isSuperAdmin, onClick: function () { tie.setter(Object.assign({}, tie.state, { s2: Math.max(0, tie.state.s2 - 1) })); }, className: "w-6 h-6 bg-slate-200 rounded font-bold disabled:opacity-40" }, "-"),
-                          h("span", { className: "font-extrabold text-sm w-4 text-center text-slate-900" }, tie.state.s2),
-                          h("button", { disabled: !isSuperAdmin, onClick: function () { tie.setter(Object.assign({}, tie.state, { s2: tie.state.s2 + 1 })); }, className: "w-6 h-6 bg-emerald-600 text-white rounded font-bold disabled:opacity-40" }, "+")
-                        )
-                      )
-                    );
-                  })
-                )
+                renderGoldBracket()
               ),
 
-              // PESTAÑA 4: GRAN FINAL
+             // PESTAÑA 4: GRAN FINAL
               activeTab === "final" && h("div", { className: "space-y-4" },
-                h("div", { className: "bg-gradient-to-br from-amber-400 via-amber-500 to-amber-600 p-6 rounded-3xl shadow-xl text-center space-y-6" },
-                  h("div", { className: "text-amber-950 font-black tracking-widest text-lg drop-shadow-md" }, "🏆 GRAN FINAL OFICIAL"),
-                  h("div", { className: "bg-white/95 backdrop-blur rounded-2xl p-4 space-y-4 shadow-inner border-2 border-amber-200" },
-                    h("div", { className: "flex justify-between items-center" },
-                      h("div", { className: "flex flex-col items-center w-1/3" },
-                        semi1W.logoUrl ? h("img", { src: semi1W.logoUrl, className: "w-12 h-12 object-contain mb-1", alt: "" }) : h("span", { className: "text-4xl mb-1" }, semi1W.badge),
-                        h("span", { className: "text-[10px] font-black text-slate-800 text-center leading-tight" }, semi1W.name)
-                      ),
-                      h("div", { className: "w-1/3 text-center space-y-1" },
-                        h("div", { className: "text-[10px] font-extrabold text-slate-400" }, "MARCADOR"),
-                        h("div", { className: "text-3xl font-black text-slate-900 bg-slate-100 rounded-xl px-2 py-1 shadow-inner inline-flex gap-1 items-center justify-center" },
-                          h("span", { className: "w-8" }, finalScore.s1),
-                          h("span", { className: "text-slate-300 font-normal" }, "-"),
-                          h("span", { className: "w-8" }, finalScore.s2)
-                        )
-                      ),
-                      h("div", { className: "flex flex-col items-center w-1/3" },
-                        semi2W.logoUrl ? h("img", { src: semi2W.logoUrl, className: "w-12 h-12 object-contain mb-1", alt: "" }) : h("span", { className: "text-4xl mb-1" }, semi2W.badge),
-                        h("span", { className: "text-[10px] font-black text-slate-800 text-center leading-tight" }, semi2W.name)
-                      )
-                    ),
-                    isSuperAdmin && h("div", { className: "flex justify-between border-t border-slate-200 pt-3" },
-                      h("div", { className: "flex gap-2" },
-                        h("button", { onClick: function () { setFinalScore(Object.assign({}, finalScore, { s1: Math.max(0, finalScore.s1 - 1) })); }, className: "w-8 h-8 bg-slate-200 rounded-lg font-black text-slate-800" }, "-"),
-                        h("button", { onClick: function () { setFinalScore(Object.assign({}, finalScore, { s1: finalScore.s1 + 1 })); }, className: "w-8 h-8 bg-amber-500 text-white rounded-lg font-black" }, "+")
-                      ),
-                      h("div", { className: "flex gap-2" },
-                        h("button", { onClick: function () { setFinalScore(Object.assign({}, finalScore, { s2: Math.max(0, finalScore.s2 - 1) })); }, className: "w-8 h-8 bg-slate-200 rounded-lg font-black text-slate-800" }, "-"),
-                        h("button", { onClick: function () { setFinalScore(Object.assign({}, finalScore, { s2: finalScore.s2 + 1 })); }, className: "w-8 h-8 bg-amber-500 text-white rounded-lg font-black" }, "+")
-                      )
-                    )
-                  ),
-                  finalScore.s1 !== finalScore.s2 && h("div", { className: "bg-slate-900 text-white p-3 rounded-xl shadow-lg border border-slate-700 animate-pulse" },
-                    h("span", { className: "text-[10px] font-bold text-slate-400 block mb-1" }, "¡CAMPEÓN DEFINITIVO!"),
-                    h("span", { className: "text-lg font-black tracking-wider text-amber-400" }, champion.name, " 🎉")
-                  )
-                ),
+                renderGoldBracket(),
                 renderThird()
               ),
 
