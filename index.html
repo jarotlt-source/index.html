@@ -769,6 +769,7 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
 
         // Modal Editar Partido y Usuarios
         const [editingMatch, setEditingMatch] = useState(null);
+        const [editingKnockout, setEditingKnockout] = useState(null);
         const [showUsersModal, setShowUsersModal] = useState(false);
 
         // Modal Vocalía
@@ -1812,6 +1813,35 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
         const semi1L = getKnockoutLoser(semi1, qf1W, qf2W);
         const semi2L = getKnockoutLoser(semi2, qf3W, qf4W);
 
+        const knockoutSetters = {
+          qf1: setQf1, qf2: setQf2, qf3: setQf3, qf4: setQf4,
+          semi1: setSemi1, semi2: setSemi2, final: setFinalScore, third: setThirdScore
+        };
+        const openKoEdit = function (koKey, label, st) {
+          setEditingKnockout({
+            koKey: koKey,
+            label: label,
+            matchDate: st.matchDate || "2026-12-05",
+            matchTime: st.matchTime || "19:30",
+            customDateTime: st.customDateTime || "",
+            vocalTeamId: st.vocalTeamId || "",
+            status: st.status || "Por jugar"
+          });
+        };
+        const openKoFlyer = function (label, tA, tB, st) {
+          setFlyerMatch({
+            round: label,
+            t1: tA.id || "",
+            t2: tB.id || "",
+            customDateTime: st.customDateTime || "",
+            time: st.matchTime || "Por definir",
+            vocalTeamId: st.vocalTeamId || ""
+          });
+        };
+        const formatKoWhen = function (st) {
+          return st.customDateTime ? st.customDateTime : (st.matchDate ? st.matchDate + (st.matchTime ? " · " + st.matchTime : "") : (st.matchTime || "Fecha por definir"));
+        };
+
         const renderGoldBracket = function () {
           const goldBg = {
             backgroundColor: "#070709",
@@ -1836,7 +1866,7 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
               )
             );
           };
-          const penStrip = function (st, setter, compact) {
+          const penStrip = function (st, setter) {
             if (st.s1 !== st.s2) return null;
             const p1 = st.p1 || 0, p2 = st.p2 || 0;
             const show = isSuperAdmin || p1 > 0 || p2 > 0;
@@ -1854,21 +1884,33 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
               )
             );
           };
-          const semiCard = function (tA, tB, st, setter) {
-            return h("div", { className: "w-[215px] bg-[#0c0d11]/95 border border-[#c8a055]/75 rounded-xl p-3 shadow-[0_0_20px_rgba(0,0,0,0.65)] shrink-0" },
+          const semiCard = function (koKey, label, tA, tB, st, setter) {
+            const vocalTeam = st.vocalTeamId ? getTeam(st.vocalTeamId) : null;
+            return h("div", { className: "w-[225px] bg-[#0c0d11]/95 border border-[#c8a055]/75 rounded-xl p-3 shadow-[0_0_20px_rgba(0,0,0,0.65)] shrink-0 space-y-1.5" },
+              h("div", { className: "flex justify-between items-center text-[9px] text-[#d4af37]/90 font-bold border-b border-[#c8a055]/25 pb-1" },
+                h("span", { className: "truncate" }, "📅 " + formatKoWhen(st)),
+                h("span", { className: "shrink-0 ml-1 uppercase" }, st.status || "Por jugar")
+              ),
               semiRow(tA, st, setter, "s1"),
-              h("div", { className: "flex items-center gap-2 my-1.5" },
+              h("div", { className: "flex items-center gap-2 my-1" },
                 h("div", { className: "flex-1 h-px bg-[#c8a055]/45" }),
                 h("span", { className: "text-[10px] font-black tracking-widest text-[#d4af37]" }, "VS"),
                 h("div", { className: "flex-1 h-px bg-[#c8a055]/45" })
               ),
               semiRow(tB, st, setter, "s2"),
-              penStrip(st, setter, true)
+              penStrip(st, setter),
+              h("div", { className: "pt-1.5 border-t border-[#c8a055]/25 flex items-center justify-between gap-1 text-[9px]" },
+                h("span", { className: "text-slate-300 truncate" }, "📋 ", vocalTeam ? vocalTeam.name : "Sin vocal"),
+                h("div", { className: "flex gap-1 shrink-0" },
+                  isSuperAdmin && h("button", { onClick: function () { openKoEdit(koKey, label, st); }, className: "bg-[#c8a055]/20 hover:bg-[#c8a055]/35 text-[#f3d98b] border border-[#c8a055]/50 font-black px-1.5 py-0.5 rounded" }, "✏️"),
+                  h("button", { onClick: function () { openKoFlyer(label, tA, tB, st); }, className: "bg-white/10 hover:bg-white/20 text-white font-black px-1.5 py-0.5 rounded" }, "📲")
+                )
+              )
             );
           };
           const finalistSlot = function (t, label) {
             const isTbd = t === placeholderTeam;
-            return h("div", { className: "w-[88px] h-[160px] bg-[#0c0d11]/95 border border-[#c8a055]/80 rounded-xl p-2 flex flex-col items-center justify-center text-center gap-1.5 shadow-inner shrink-0" },
+            return h("div", { className: "w-[88px] h-[175px] bg-[#0c0d11]/95 border border-[#c8a055]/80 rounded-xl p-2 flex flex-col items-center justify-center text-center gap-1.5 shadow-inner shrink-0" },
               isTbd
                 ? h("span", { className: "text-[9px] font-black uppercase tracking-wider text-[#c8a055]/60" }, label)
                 : h(React.Fragment, null,
@@ -1879,6 +1921,7 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
           };
           const finalDecided = isKnockoutDecided(finalScore);
           const finalWinner = getKnockoutWinner(finalScore, semi1W, semi2W);
+          const finalVocal = finalScore.vocalTeamId ? getTeam(finalScore.vocalTeamId) : null;
           return h("div", { style: goldBg, className: "rounded-3xl border border-[#c8a055]/50 p-4 sm:p-6 shadow-2xl text-white overflow-hidden" },
             h("div", { className: "text-center mb-5" },
               h("h2", { className: "text-2xl sm:text-3xl font-black tracking-[0.2em] text-transparent bg-clip-text bg-gradient-to-b from-[#f7e29c] via-[#d4af37] to-[#9b7428]" }, "SEMIFINALES"),
@@ -1889,10 +1932,10 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
               )
             ),
             h("div", { className: "overflow-x-auto pb-2" },
-              h("div", { className: "min-w-[690px] max-w-[760px] mx-auto" },
+              h("div", { className: "min-w-[710px] max-w-[780px] mx-auto" },
                 h("div", { className: "flex items-center justify-center" },
-                  semiCard(qf1W, qf2W, semi1, setSemi1),
-                  h("div", { className: "w-6 h-px bg-[#c8a055]/75 shrink-0" }),
+                  semiCard("semi1", "SEMIFINAL 1", qf1W, qf2W, semi1, setSemi1),
+                  h("div", { className: "w-5 h-px bg-[#c8a055]/75 shrink-0" }),
                   finalistSlot(semi1W, "Finalista 1"),
                   h("div", { className: "w-4 h-px bg-[#c8a055]/60 shrink-0" }),
                   h("div", { className: "w-[74px] flex flex-col items-center justify-center shrink-0" },
@@ -1900,8 +1943,8 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
                   ),
                   h("div", { className: "w-4 h-px bg-[#c8a055]/60 shrink-0" }),
                   finalistSlot(semi2W, "Finalista 2"),
-                  h("div", { className: "w-6 h-px bg-[#c8a055]/75 shrink-0" }),
-                  semiCard(qf3W, qf4W, semi2, setSemi2)
+                  h("div", { className: "w-5 h-px bg-[#c8a055]/75 shrink-0" }),
+                  semiCard("semi2", "SEMIFINAL 2", qf3W, qf4W, semi2, setSemi2)
                 ),
                 h("div", { className: "flex justify-center" },
                   h("div", { className: "w-[196px] h-7 border-l border-r border-b border-[#c8a055]/75 rounded-b-xl" })
@@ -1909,20 +1952,24 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
                 h("div", { className: "flex justify-center" },
                   h("div", { className: "w-px h-4 bg-[#c8a055]/75" })
                 ),
-                h("div", { className: "w-[270px] mx-auto bg-[#0c0d11]/95 border-2 border-[#d4af37]/85 rounded-2xl p-3.5 shadow-[0_0_24px_rgba(212,175,55,0.2)] space-y-2" },
+                h("div", { className: "w-[330px] mx-auto bg-[#0c0d11]/95 border-2 border-[#d4af37]/85 rounded-2xl p-3.5 shadow-[0_0_24px_rgba(212,175,55,0.2)] space-y-2.5" },
+                  h("div", { className: "flex justify-between items-center text-[10px] text-[#d4af37] font-bold border-b border-[#c8a055]/30 pb-1.5" },
+                    h("span", null, "📅 " + formatKoWhen(finalScore)),
+                    h("span", { className: "uppercase font-black" }, finalScore.status === "En Vivo" ? "🔴 EN VIVO" : (finalScore.status || "Por jugar"))
+                  ),
                   h("div", { className: "flex items-center justify-between gap-2" },
                     h("div", { className: "flex flex-col items-center w-1/3 text-center gap-1" },
-                      crest(semi1W, "w-9 h-9"),
-                      h("span", { className: "text-[9px] font-black uppercase text-white leading-tight" }, semi1W.name)
+                      crest(semi1W, "w-10 h-10"),
+                      h("span", { className: "text-[10px] font-black uppercase text-white leading-tight" }, semi1W.name)
                     ),
                     h("div", { className: "w-1/3 text-center" },
-                      h("div", { className: "text-2xl font-black text-[#f3d98b] tracking-wider" }, (finalScore.s1 || 0) + " - " + (finalScore.s2 || 0)),
+                      h("div", { className: "text-3xl font-black text-[#f3d98b] tracking-wider" }, (finalScore.s1 || 0) + " - " + (finalScore.s2 || 0)),
                       finalScore.s1 === finalScore.s2 && ((finalScore.p1 || 0) > 0 || (finalScore.p2 || 0) > 0) &&
                         h("div", { className: "text-[10px] font-black text-amber-300" }, "(" + (finalScore.p1 || 0) + " - " + (finalScore.p2 || 0) + " pen)")
                     ),
                     h("div", { className: "flex flex-col items-center w-1/3 text-center gap-1" },
-                      crest(semi2W, "w-9 h-9"),
-                      h("span", { className: "text-[9px] font-black uppercase text-white leading-tight" }, semi2W.name)
+                      crest(semi2W, "w-10 h-10"),
+                      h("span", { className: "text-[10px] font-black uppercase text-white leading-tight" }, semi2W.name)
                     )
                   ),
                   isSuperAdmin && h("div", { className: "flex justify-between items-center pt-1.5 border-t border-[#c8a055]/30" },
@@ -1936,7 +1983,23 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
                       h("button", { onClick: function () { stepKnockout(finalScore, setFinalScore, "s2", 1); }, className: "w-6 h-6 rounded bg-[#c8a055] text-slate-950 font-black text-xs" }, "+")
                     )
                   ),
-                  penStrip(finalScore, setFinalScore, false),
+                  penStrip(finalScore, setFinalScore),
+                  h("div", { className: "bg-white/5 border border-[#c8a055]/30 rounded-xl px-2.5 py-1.5 flex items-center justify-between text-[10px]" },
+                    h("span", { className: "font-bold text-[#d4af37]" }, "📋 Vocal de Turno:"),
+                    h("span", { className: "font-black text-white truncate max-w-[170px]" },
+                      finalVocal ? finalVocal.badge + " " + finalVocal.name : h("span", { className: "text-slate-400 italic font-semibold" }, "Por asignar")
+                    )
+                  ),
+                  h("div", { className: "flex justify-end gap-2 pt-0.5" },
+                    isSuperAdmin && h("button", {
+                      onClick: function () { openKoEdit("final", "GRAN FINAL", finalScore); },
+                      className: "bg-[#c8a055]/20 hover:bg-[#c8a055]/35 text-[#f3d98b] font-extrabold text-[10px] px-2.5 py-1 rounded-lg border border-[#c8a055]/50"
+                    }, "✏️ Editar Info"),
+                    h("button", {
+                      onClick: function () { openKoFlyer("GRAN FINAL", semi1W, semi2W, finalScore); },
+                      className: "bg-white/10 hover:bg-white/20 text-white font-extrabold text-[10px] px-2.5 py-1 rounded-lg border border-white/20"
+                    }, "📲 Flyer")
+                  ),
                   finalDecided && h("div", { className: "bg-gradient-to-r from-[#b8892a] via-[#e5c158] to-[#b8892a] text-slate-950 rounded-xl py-1.5 px-2 text-center font-black text-[11px] tracking-wide" },
                     "🏆 CAMPEÓN: " + finalWinner.name
                   )
@@ -1955,45 +2018,88 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
         };
 
         const renderThird = function () {
-          const side = function (t) {
-            return h("div", { className: "flex flex-col items-center w-1/3" },
-              t.logoUrl ? h("img", { src: t.logoUrl, className: "w-12 h-12 object-contain mb-1", alt: "" }) : h("span", { className: "text-4xl mb-1" }, t.badge),
-              h("span", { className: "text-[10px] font-black text-slate-800 text-center leading-tight" }, t.name));
+          const goldBg = {
+            backgroundColor: "#070709",
+            backgroundImage: "radial-gradient(rgba(212,175,55,0.22) 1px, transparent 1px)",
+            backgroundSize: "14px 14px"
           };
-          const btn = function (f, d) { return h("button", { onClick: function () { stepKnockout(thirdScore, setThirdScore, f, d); }, className: "w-8 h-8 bg-orange-200 rounded-full font-black text-orange-900" }, d > 0 ? "+" : "−"); };
+          const side = function (t) {
+            return h("div", { className: "flex flex-col items-center w-1/3 gap-1.5" },
+              t.logoUrl ? h("img", { src: t.logoUrl, className: "w-12 h-12 object-contain", alt: "" }) : h("span", { className: "text-4xl leading-none" }, t.badge),
+              h("span", { className: "text-[10px] font-black uppercase text-white text-center leading-tight" }, t.name));
+          };
+          const btn = function (f, d) {
+            return h("button", {
+              onClick: function () { stepKnockout(thirdScore, setThirdScore, f, d); },
+              className: d > 0 ? "w-7 h-7 bg-[#c8a055] hover:bg-[#d9b366] text-slate-950 rounded-lg font-black text-xs" : "w-7 h-7 bg-white/10 hover:bg-white/20 text-[#f3d98b] rounded-lg font-black text-xs"
+            }, d > 0 ? "+" : "−");
+          };
           const decided = isKnockoutDecided(thirdScore);
           const w3 = getKnockoutWinner(thirdScore, semi1L, semi2L);
           const w4 = getKnockoutLoser(thirdScore, semi1L, semi2L);
-          return h("div", { className: "bg-gradient-to-br from-orange-300 via-orange-400 to-orange-500 p-6 rounded-3xl shadow-xl text-center space-y-4" },
-            h("div", { className: "text-orange-950 font-black tracking-widest text-lg" }, "🥉 TERCER Y CUARTO PUESTO"),
-            h("div", { className: "bg-white/95 rounded-2xl p-4 space-y-3 border-2 border-orange-200" },
-              h("div", { className: "flex justify-between items-center" }, side(semi1L),
-                h("div", { className: "w-1/3 text-center" },
-                  h("div", { className: "text-[10px] font-extrabold text-slate-400" }, "MARCADOR"),
-                  h("div", { className: "text-3xl font-black text-slate-900 flex justify-center gap-2" }, h("span", null, thirdScore.s1), "-", h("span", null, thirdScore.s2)),
-                  thirdScore.s1 === thirdScore.s2 && ((thirdScore.p1 || 0) > 0 || (thirdScore.p2 || 0) > 0) &&
-                    h("div", { className: "text-[11px] font-black text-orange-700" }, "(" + (thirdScore.p1 || 0) + " - " + (thirdScore.p2 || 0) + " pen)")
-                ),
-                side(semi2L)),
-              isSuperAdmin && h("div", { className: "flex justify-between px-4" },
-                h("div", { className: "flex gap-2" }, btn("s1", -1), btn("s1", 1)),
-                h("div", { className: "flex gap-2" }, btn("s2", -1), btn("s2", 1))),
-              thirdScore.s1 === thirdScore.s2 && (isSuperAdmin || (thirdScore.p1 || 0) > 0 || (thirdScore.p2 || 0) > 0) &&
-                h("div", { className: "pt-2 border-t border-orange-200 flex items-center justify-between px-2 text-xs" },
-                  h("div", { className: "flex items-center gap-1.5" },
-                    isSuperAdmin && h("button", { onClick: function () { stepKnockout(thirdScore, setThirdScore, "p1", -1); }, className: "w-6 h-6 bg-slate-200 rounded-full font-black" }, "−"),
-                    h("span", { className: "font-black text-orange-900" }, thirdScore.p1 || 0),
-                    isSuperAdmin && h("button", { onClick: function () { stepKnockout(thirdScore, setThirdScore, "p1", 1); }, className: "w-6 h-6 bg-orange-500 text-white rounded-full font-black" }, "+")
-                  ),
-                  h("span", { className: "text-[10px] font-black text-orange-800 uppercase" }, "⚽ Penales"),
-                  h("div", { className: "flex items-center gap-1.5" },
-                    isSuperAdmin && h("button", { onClick: function () { stepKnockout(thirdScore, setThirdScore, "p2", -1); }, className: "w-6 h-6 bg-slate-200 rounded-full font-black" }, "−"),
-                    h("span", { className: "font-black text-orange-900" }, thirdScore.p2 || 0),
-                    isSuperAdmin && h("button", { onClick: function () { stepKnockout(thirdScore, setThirdScore, "p2", 1); }, className: "w-6 h-6 bg-orange-500 text-white rounded-full font-black" }, "+")
-                  )
-                )
+          const thirdVocal = thirdScore.vocalTeamId ? getTeam(thirdScore.vocalTeamId) : null;
+          return h("div", { style: goldBg, className: "rounded-3xl border border-[#c8a055]/50 p-4 sm:p-6 shadow-2xl text-white space-y-4" },
+            h("div", { className: "text-center" },
+              h("h3", { className: "text-lg sm:text-xl font-black tracking-[0.18em] text-transparent bg-clip-text bg-gradient-to-b from-[#f7e29c] via-[#d4af37] to-[#9b7428]" }, "🥉 TERCER Y CUARTO PUESTO"),
+              h("div", { className: "flex items-center justify-center gap-2 mt-1.5" },
+                h("div", { className: "w-14 h-px bg-gradient-to-r from-transparent to-[#c8a055]" }),
+                h("span", { className: "text-[#d4af37] text-[10px]" }, "◆"),
+                h("div", { className: "w-14 h-px bg-gradient-to-l from-transparent to-[#c8a055]" })
+              )
             ),
-            decided && h("div", { className: "bg-slate-900 text-white p-3 rounded-xl text-sm font-black" }, "🥉 3º: ", w3.name, "  •  4º: ", w4.name));
+            h("div", { className: "max-w-md mx-auto bg-[#0c0d11]/95 border-2 border-[#d4af37]/80 rounded-2xl p-4 space-y-3 shadow-[0_0_24px_rgba(212,175,55,0.15)]" },
+              h("div", { className: "flex justify-between items-center text-[10px] text-[#d4af37] font-bold border-b border-[#c8a055]/30 pb-1.5" },
+                h("span", null, "📅 " + formatKoWhen(thirdScore)),
+                h("span", { className: "uppercase font-black" }, thirdScore.status === "En Vivo" ? "🔴 EN VIVO" : (thirdScore.status || "Por jugar"))
+              ),
+              h("div", { className: "flex justify-between items-center gap-2" },
+                side(semi1L),
+                h("div", { className: "w-1/3 text-center" },
+                  h("div", { className: "text-[9px] font-black text-[#c8a055] uppercase tracking-widest mb-0.5" }, "MARCADOR"),
+                  h("div", { className: "text-3xl font-black text-[#f3d98b] flex justify-center gap-2" }, h("span", null, thirdScore.s1), "-", h("span", null, thirdScore.s2)),
+                  thirdScore.s1 === thirdScore.s2 && ((thirdScore.p1 || 0) > 0 || (thirdScore.p2 || 0) > 0) &&
+                    h("div", { className: "text-[10px] font-black text-amber-300 mt-0.5" }, "(" + (thirdScore.p1 || 0) + " - " + (thirdScore.p2 || 0) + " pen)")
+                ),
+                side(semi2L)
+              ),
+              isSuperAdmin && h("div", { className: "flex justify-between items-center px-3 pt-2 border-t border-[#c8a055]/30" },
+                h("div", { className: "flex gap-1.5" }, btn("s1", -1), btn("s1", 1)),
+                h("span", { className: "text-[9px] font-bold text-[#c8a055] uppercase" }, "Goles"),
+                h("div", { className: "flex gap-1.5" }, btn("s2", -1), btn("s2", 1))
+              ),
+              thirdScore.s1 === thirdScore.s2 && (isSuperAdmin || (thirdScore.p1 || 0) > 0 || (thirdScore.p2 || 0) > 0) &&
+                h("div", { className: "pt-2 border-t border-[#c8a055]/30 flex items-center justify-between px-2 text-xs" },
+                  h("div", { className: "flex items-center gap-1.5" },
+                    isSuperAdmin && h("button", { onClick: function () { stepKnockout(thirdScore, setThirdScore, "p1", -1); }, className: "w-6 h-6 bg-white/10 text-[#f3d98b] rounded font-black" }, "−"),
+                    h("span", { className: "font-black text-white" }, thirdScore.p1 || 0),
+                    isSuperAdmin && h("button", { onClick: function () { stepKnockout(thirdScore, setThirdScore, "p1", 1); }, className: "w-6 h-6 bg-[#c8a055] text-slate-950 rounded font-black" }, "+")
+                  ),
+                  h("span", { className: "text-[10px] font-black text-[#d4af37] uppercase tracking-wider" }, "⚽ Penales"),
+                  h("div", { className: "flex items-center gap-1.5" },
+                    isSuperAdmin && h("button", { onClick: function () { stepKnockout(thirdScore, setThirdScore, "p2", -1); }, className: "w-6 h-6 bg-white/10 text-[#f3d98b] rounded font-black" }, "−"),
+                    h("span", { className: "font-black text-white" }, thirdScore.p2 || 0),
+                    isSuperAdmin && h("button", { onClick: function () { stepKnockout(thirdScore, setThirdScore, "p2", 1); }, className: "w-6 h-6 bg-[#c8a055] text-slate-950 rounded font-black" }, "+")
+                  )
+                ),
+              h("div", { className: "bg-white/5 border border-[#c8a055]/30 rounded-xl px-3 py-1.5 flex items-center justify-between text-[11px]" },
+                h("span", { className: "font-bold text-[#d4af37]" }, "📋 Vocal de Turno:"),
+                h("span", { className: "font-black text-white flex items-center gap-1" },
+                  thirdVocal ? thirdVocal.badge + " " + thirdVocal.name : h("span", { className: "text-slate-400 italic font-semibold" }, "Por asignar (Editar Info)")
+                )
+              ),
+              h("div", { className: "flex justify-end gap-2 pt-0.5" },
+                isSuperAdmin && h("button", {
+                  onClick: function () { openKoEdit("third", "3er y 4to Puesto", thirdScore); },
+                  className: "bg-[#c8a055]/20 hover:bg-[#c8a055]/35 text-[#f3d98b] font-extrabold text-[10px] px-3 py-1.5 rounded-lg border border-[#c8a055]/50"
+                }, "✏️ Editar Info"),
+                h("button", {
+                  onClick: function () { openKoFlyer("3er y 4to Puesto", semi1L, semi2L, thirdScore); },
+                  className: "bg-white/10 hover:bg-white/20 text-white font-extrabold text-[10px] px-3 py-1.5 rounded-lg border border-white/20"
+                }, "📲 Flyer")
+              ),
+              decided && h("div", { className: "bg-gradient-to-r from-[#b8892a] via-[#e5c158] to-[#b8892a] text-slate-950 p-2.5 rounded-xl text-xs font-black text-center" }, "🥉 3º: ", w3.name, "  •  4º: ", w4.name)
+            )
+          );
         };
         // ===== DETALLE DE EQUIPO Y MARCADOR ESTILO PROFESIONAL =====
         const playerById = {};
@@ -2898,11 +3004,11 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
                 })
               ),
 
-              // PESTAÑA 3: SEGUNDA FASE (PIERDE SALE)
+             // PESTAÑA 3: SEGUNDA FASE (PIERDE SALE)
               activeTab === "segunda_fase" && h("div", { className: "space-y-4" },
                 h("div", { className: "bg-emerald-900 text-emerald-100 p-3 rounded-2xl shadow-sm flex justify-between items-center" },
                   h("div", null,
-                    h("h2", { className: "text-sm font-black tracking-widest uppercase" }, "Segunda Fase: Pierde Sale"),
+                    h("h2", { className: "text-sm font-black tracking-widest uppercase" }, "Segunda Fase: Cuartos de Final"),
                     h("p", { className: "text-[10px] font-semibold opacity-80" }, "El Top 8 avanza a llaves de eliminación directa (con penales en caso de empate).")
                   ),
                   isSuperAdmin && h("button", {
@@ -2916,56 +3022,84 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
                 !allFirstPhaseFinished && h("div", { className: "bg-amber-50 border border-amber-200 text-amber-800 p-3 rounded-xl text-[10px] font-bold text-center shadow-inner" },
                   "⚠️ Los equipos clasificados aparecerán aquí automáticamente cuando todos los partidos de la 1ra Fase estén en estado \"Finalizado\" (o usa el botón Probar Top 8 si eres Admin)."
                 ),
-                h("div", { className: "bg-white p-3 rounded-2xl border border-slate-200 shadow-sm space-y-2" },
-                  h("h3", { className: "text-xs font-black uppercase text-slate-800 tracking-wider" }, "⚔️ Cuartos de Final"),
-                  [
-                    { label: "LLAVE A • 1° vs 8°", teamA: seed1, rankA: "1°", teamB: seed8, rankB: "8°", state: qf1, setter: setQf1, winner: qf1W },
-                    { label: "LLAVE B • 4° vs 5°", teamA: seed4, rankA: "4°", teamB: seed5, rankB: "5°", state: qf2, setter: setQf2, winner: qf2W },
-                    { label: "LLAVE C • 2° vs 7°", teamA: seed2, rankA: "2°", teamB: seed7, rankB: "7°", state: qf3, setter: setQf3, winner: qf3W },
-                    { label: "LLAVE D • 3° vs 6°", teamA: seed3, rankA: "3°", teamB: seed6, rankB: "6°", state: qf4, setter: setQf4, winner: qf4W }
-                  ].map(function (tie, idx) {
-                    const tied = tie.state.s1 === tie.state.s2;
-                    const p1 = tie.state.p1 || 0, p2 = tie.state.p2 || 0;
-                    const decided = isKnockoutDecided(tie.state);
-                    return h("div", { key: idx, className: "bg-slate-50 p-2.5 rounded-xl border border-slate-200 space-y-1.5" },
-                      h("div", { className: "flex justify-between items-center text-[10px] font-bold text-slate-400" },
-                        h("span", null, tie.label),
-                        decided && h("span", { className: "text-emerald-700" }, "Pasa: ", tie.winner.name, tied ? " (Pen)" : "")
-                      ),
-                      h("div", { className: "flex justify-between items-center" },
-                        h("span", { className: "text-[11px] font-bold truncate max-w-[160px] text-slate-800" }, tie.rankA, " ", tie.teamA.badge, " ", tie.teamA.name),
+                [
+                  { koKey: "qf1", label: "Cuartos · LLAVE A (1° vs 8°)", teamA: seed1, teamB: seed8, state: qf1, setter: setQf1, winner: qf1W },
+                  { koKey: "qf2", label: "Cuartos · LLAVE B (4° vs 5°)", teamA: seed4, teamB: seed5, state: qf2, setter: setQf2, winner: qf2W },
+                  { koKey: "qf3", label: "Cuartos · LLAVE C (2° vs 7°)", teamA: seed2, teamB: seed7, state: qf3, setter: setQf3, winner: qf3W },
+                  { koKey: "qf4", label: "Cuartos · LLAVE D (3° vs 6°)", teamA: seed3, teamB: seed6, state: qf4, setter: setQf4, winner: qf4W }
+                ].map(function (tie) {
+                  const tied = tie.state.s1 === tie.state.s2;
+                  const p1 = tie.state.p1 || 0, p2 = tie.state.p2 || 0;
+                  const decided = isKnockoutDecided(tie.state);
+                  const koStatus = tie.state.status || ((tie.state.s1 > 0 || tie.state.s2 > 0 || p1 > 0 || p2 > 0) ? "Finalizado" : "Por jugar");
+                  const vocalTeam = tie.state.vocalTeamId ? getTeam(tie.state.vocalTeamId) : null;
+                  const fakeMatch = {
+                    round: tie.label,
+                    status: koStatus,
+                    score1: tie.state.s1 || 0,
+                    score2: tie.state.s2 || 0,
+                    customDateTime: tie.state.customDateTime || "",
+                    matchDate: tie.state.matchDate || "",
+                    matchTime: tie.state.matchTime || "",
+                    time: tie.state.matchTime || "Por definir",
+                    t1: tie.teamA.id || "",
+                    t2: tie.teamB.id || "",
+                    matchGoals: []
+                  };
+                  return h("div", { key: tie.koKey, className: "bg-white rounded-2xl p-3 shadow-sm border border-slate-200 space-y-2.5" },
+                    renderScoreboard(fakeMatch, tie.teamA, tie.teamB),
+                    tied && (p1 > 0 || p2 > 0) && h("div", { className: "text-center text-xs font-black text-amber-700" }, "⚽ Penales: " + p1 + " - " + p2),
+                    decided && h("div", { className: "bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl px-3 py-1 text-[11px] font-black text-center" },
+                      "✅ Clasifica a Semifinales: " + tie.winner.name + (tied ? " (Penales)" : "")
+                    ),
+                    isSuperAdmin && h("div", { className: "bg-slate-50 border border-slate-200 rounded-xl p-2 space-y-2" },
+                      h("div", { className: "flex justify-between items-center text-[10px]" },
                         h("div", { className: "flex items-center gap-1.5" },
-                          h("button", { disabled: !isSuperAdmin, onClick: function () { stepKnockout(tie.state, tie.setter, "s1", -1); }, className: "w-6 h-6 bg-slate-200 rounded font-bold disabled:opacity-40" }, "-"),
-                          h("span", { className: "font-extrabold text-sm w-4 text-center text-slate-900" }, tie.state.s1),
-                          h("button", { disabled: !isSuperAdmin, onClick: function () { stepKnockout(tie.state, tie.setter, "s1", 1); }, className: "w-6 h-6 bg-emerald-600 text-white rounded font-bold disabled:opacity-40" }, "+")
+                          h("button", { onClick: function () { stepKnockout(tie.state, tie.setter, "s1", -1); }, className: "w-6 h-6 bg-slate-200 rounded font-black" }, "−"),
+                          h("span", { className: "font-black text-xs w-4 text-center" }, tie.state.s1 || 0),
+                          h("button", { onClick: function () { stepKnockout(tie.state, tie.setter, "s1", 1); }, className: "w-6 h-6 bg-emerald-600 text-white rounded font-black" }, "+")
+                        ),
+                        h("span", { className: "font-black text-slate-400 uppercase" }, "Goles"),
+                        h("div", { className: "flex items-center gap-1.5" },
+                          h("button", { onClick: function () { stepKnockout(tie.state, tie.setter, "s2", -1); }, className: "w-6 h-6 bg-slate-200 rounded font-black" }, "−"),
+                          h("span", { className: "font-black text-xs w-4 text-center" }, tie.state.s2 || 0),
+                          h("button", { onClick: function () { stepKnockout(tie.state, tie.setter, "s2", 1); }, className: "w-6 h-6 bg-emerald-600 text-white rounded font-black" }, "+")
                         )
                       ),
-                      h("div", { className: "flex justify-between items-center" },
-                        h("span", { className: "text-[11px] font-bold truncate max-w-[160px] text-slate-800" }, tie.rankB, " ", tie.teamB.badge, " ", tie.teamB.name),
+                      tied && h("div", { className: "pt-1.5 border-t border-slate-200 flex items-center justify-between text-[10px]" },
                         h("div", { className: "flex items-center gap-1.5" },
-                          h("button", { disabled: !isSuperAdmin, onClick: function () { stepKnockout(tie.state, tie.setter, "s2", -1); }, className: "w-6 h-6 bg-slate-200 rounded font-bold disabled:opacity-40" }, "-"),
-                          h("span", { className: "font-extrabold text-sm w-4 text-center text-slate-900" }, tie.state.s2),
-                          h("button", { disabled: !isSuperAdmin, onClick: function () { stepKnockout(tie.state, tie.setter, "s2", 1); }, className: "w-6 h-6 bg-emerald-600 text-white rounded font-bold disabled:opacity-40" }, "+")
-                        )
-                      ),
-                      tied && (isSuperAdmin || p1 > 0 || p2 > 0) && h("div", { className: "pt-1.5 mt-1 border-t border-slate-200 flex items-center justify-between text-[10px]" },
+                          h("button", { onClick: function () { stepKnockout(tie.state, tie.setter, "p1", -1); }, className: "w-5 h-5 bg-slate-200 rounded font-black" }, "−"),
+                          h("span", { className: "font-black text-slate-900" }, p1),
+                          h("button", { onClick: function () { stepKnockout(tie.state, tie.setter, "p1", 1); }, className: "w-5 h-5 bg-amber-500 text-white rounded font-black" }, "+")
+                        ),
                         h("span", { className: "font-black text-amber-700 uppercase" }, "⚽ Penales"),
                         h("div", { className: "flex items-center gap-1.5" },
-                          isSuperAdmin && h("button", { onClick: function () { stepKnockout(tie.state, tie.setter, "p1", -1); }, className: "w-5 h-5 bg-slate-200 rounded font-black" }, "−"),
-                          h("span", { className: "font-black text-slate-900" }, p1),
-                          isSuperAdmin && h("button", { onClick: function () { stepKnockout(tie.state, tie.setter, "p1", 1); }, className: "w-5 h-5 bg-amber-500 text-white rounded font-black" }, "+"),
-                          h("span", { className: "text-slate-400 font-bold" }, "-"),
-                          isSuperAdmin && h("button", { onClick: function () { stepKnockout(tie.state, tie.setter, "p2", -1); }, className: "w-5 h-5 bg-slate-200 rounded font-black" }, "−"),
+                          h("button", { onClick: function () { stepKnockout(tie.state, tie.setter, "p2", -1); }, className: "w-5 h-5 bg-slate-200 rounded font-black" }, "−"),
                           h("span", { className: "font-black text-slate-900" }, p2),
-                          isSuperAdmin && h("button", { onClick: function () { stepKnockout(tie.state, tie.setter, "p2", 1); }, className: "w-5 h-5 bg-amber-500 text-white rounded font-black" }, "+")
+                          h("button", { onClick: function () { stepKnockout(tie.state, tie.setter, "p2", 1); }, className: "w-5 h-5 bg-amber-500 text-white rounded font-black" }, "+")
                         )
                       )
-                    );
-                  })
-                ),
-                renderGoldBracket()
+                    ),
+                    h("div", { className: "bg-slate-50 border border-slate-100 rounded-xl px-3 py-1.5 flex items-center justify-between text-[11px]" },
+                      h("span", { className: "font-bold text-slate-500" }, "📋 Vocal de Turno:"),
+                      h("span", { className: "font-black text-slate-800 flex items-center gap-1" },
+                        vocalTeam ? vocalTeam.badge + " " + vocalTeam.name : h("span", { className: "text-amber-600 font-semibold italic" }, "Por asignar (Editar Info)")
+                      )
+                    ),
+                    h("div", { className: "pt-1 flex justify-end gap-2" },
+                      isSuperAdmin && h("button", {
+                        onClick: function () { openKoEdit(tie.koKey, tie.label, tie.state); },
+                        className: "bg-amber-50 hover:bg-amber-100 text-amber-800 font-extrabold text-[10px] px-3 py-1.5 rounded-lg border border-amber-200"
+                      }, "✏️ Editar Info"),
+                      h("button", {
+                        onClick: function () { openKoFlyer(tie.label, tie.teamA, tie.teamB, tie.state); },
+                        className: "bg-slate-100 hover:bg-slate-200 text-slate-700 font-extrabold text-[10px] px-3 py-1.5 rounded-lg border border-slate-200"
+                      }, "📲 Flyer")
+                    )
+                  );
+                })
               ),
-
+                
              // PESTAÑA 4: GRAN FINAL
               activeTab === "final" && h("div", { className: "space-y-4" },
                 renderGoldBracket(),
@@ -3789,7 +3923,94 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
                 )
               )
             ),
-
+            // MODAL 3B: EDITAR INFO DE ELIMINATORIAS (FECHA, HORA, ESTADO Y VOCAL)
+            editingKnockout && isSuperAdmin && h("div", { className: "fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-3" },
+              h("div", { className: "bg-white w-full max-w-sm rounded-3xl p-5 shadow-2xl space-y-4" },
+                h("div", { className: "flex justify-between items-center" },
+                  h("div", null,
+                    h("span", { className: "text-[10px] font-black uppercase text-emerald-600 block" }, "ELIMINATORIAS"),
+                    h("h3", { className: "font-black text-sm text-slate-800" }, "EDITAR: " + editingKnockout.label)
+                  ),
+                  h("button", { onClick: function () { setEditingKnockout(null); }, className: "text-slate-400 hover:text-slate-700 font-black text-lg" }, "✕")
+                ),
+                h("form", {
+                  onSubmit: function (e) {
+                    e.preventDefault();
+                    const setter = knockoutSetters[editingKnockout.koKey];
+                    if (setter) {
+                      setter(function (prev) {
+                        return Object.assign({}, prev, {
+                          matchDate: editingKnockout.matchDate,
+                          matchTime: editingKnockout.matchTime,
+                          customDateTime: editingKnockout.customDateTime,
+                          vocalTeamId: editingKnockout.vocalTeamId,
+                          status: editingKnockout.status
+                        });
+                      });
+                    }
+                    setEditingKnockout(null);
+                    showMsg("💾 Info de " + editingKnockout.label + " guardada");
+                  },
+                  className: "space-y-3"
+                },
+                  h("div", { className: "grid grid-cols-2 gap-2" },
+                    h("div", null,
+                      h("label", { className: "block text-xs font-bold text-slate-600 mb-1" }, "Fecha (Calendario)"),
+                      h("input", {
+                        type: "date",
+                        value: editingKnockout.matchDate || "2026-12-05",
+                        onChange: function (e) {
+                          const val = e.target.value;
+                          const dateObj = new Date(val + "T00:00:00");
+                          const formattedDate = !isNaN(dateObj) ? dateObj.toLocaleDateString("es-ES", { weekday: "short", day: "numeric", month: "numeric" }) : val;
+                          const timeStr = editingKnockout.matchTime || "19:30";
+                          setEditingKnockout(Object.assign({}, editingKnockout, { matchDate: val, customDateTime: formattedDate + " • " + timeStr }));
+                        },
+                        className: "w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold text-slate-800"
+                      })
+                    ),
+                    h("div", null,
+                      h("label", { className: "block text-xs font-bold text-slate-600 mb-1" }, "Hora"),
+                      h("input", {
+                        type: "time",
+                        value: editingKnockout.matchTime || "19:30",
+                        onChange: function (e) {
+                          const t = e.target.value;
+                          const dateObj = editingKnockout.matchDate ? new Date(editingKnockout.matchDate + "T00:00:00") : new Date();
+                          const formattedDate = !isNaN(dateObj) ? dateObj.toLocaleDateString("es-ES", { weekday: "short", day: "numeric", month: "numeric" }) : editingKnockout.label;
+                          setEditingKnockout(Object.assign({}, editingKnockout, { matchTime: t, customDateTime: formattedDate + " • " + t }));
+                        },
+                        className: "w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold text-slate-800"
+                      })
+                    )
+                  ),
+                  h("div", null,
+                    h("label", { className: "block text-xs font-bold text-slate-600 mb-1" }, "Estado del Partido"),
+                    h("select", {
+                      value: editingKnockout.status || "Por jugar",
+                      onChange: function (e) { setEditingKnockout(Object.assign({}, editingKnockout, { status: e.target.value })); },
+                      className: "w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold bg-white text-slate-800"
+                    },
+                      h("option", { value: "Por jugar" }, "Por jugar"),
+                      h("option", { value: "En Vivo" }, "En Vivo"),
+                      h("option", { value: "Finalizado" }, "Finalizado")
+                    )
+                  ),
+                  h("div", null,
+                    h("label", { className: "block text-xs font-bold text-slate-600 mb-1" }, "VOCAL (Equipo de Turno)"),
+                    h("select", {
+                      value: editingKnockout.vocalTeamId || "",
+                      onChange: function (e) { setEditingKnockout(Object.assign({}, editingKnockout, { vocalTeamId: e.target.value })); },
+                      className: "w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold bg-white text-slate-800"
+                    },
+                      h("option", { value: "" }, "-- Seleccionar Vocal --"),
+                      teams.map(function (t) { return h("option", { key: t.id, value: t.id }, t.name); })
+                    )
+                  ),
+                  h("button", { type: "submit", className: "w-full bg-amber-500 hover:bg-amber-600 text-amber-950 font-black py-3 rounded-xl text-xs transition shadow-md" }, "💾 GUARDAR CAMBIOS")
+                )
+              )
+            ),
             // MODAL 4: GESTIÓN DE USUARIOS (SUPER ADMIN)
             showUsersModal && isSuperAdmin && h("div", { className: "fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-3" },
               h("div", { className: "bg-white w-full max-w-sm rounded-3xl p-5 shadow-2xl max-h-[90vh] overflow-y-auto" },
