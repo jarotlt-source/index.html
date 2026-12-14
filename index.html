@@ -1504,10 +1504,36 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
           setMatches(function (prev) {
             return prev.map(function (m) {
               if (m.id !== matchId) return m;
-              return Object.assign({}, m, { status: status });
+              return Object.assign({}, m, { status: status, noShowTeamId: status === "Por jugar" ? "" : (m.noShowTeamId || "") });
             });
           });
           showMsg("Estado cambiado a: " + status);
+        };
+
+        const applyNoShowWalkover = function (matchId, absentTeamId) {
+          if (isLockedFor(matchId)) return;
+          const m0 = matches.find(function (x) { return x.id === matchId; });
+          if (!m0) return;
+          const absentTeam = getTeam(absentTeamId);
+          const presentTeamId = absentTeamId === m0.t1 ? m0.t2 : m0.t1;
+          const presentTeam = getTeam(presentTeamId);
+          const s1 = absentTeamId === m0.t1 ? 0 : 3;
+          const s2 = absentTeamId === m0.t2 ? 0 : 3;
+          const obs = "W.O. / No presentación de " + absentTeam.name + ". Gana " + presentTeam.name + " 3 - 0 por reglamento.";
+          setMatches(function (prev) {
+            return prev.map(function (m) {
+              if (m.id !== matchId) return m;
+              return Object.assign({}, m, {
+                score1: s1,
+                score2: s2,
+                status: "Ganado por W.O.",
+                noShowTeamId: absentTeamId,
+                matchGoals: [],
+                vocalReport: m.vocalReport ? (m.vocalReport.indexOf("W.O.") >= 0 ? m.vocalReport : (m.vocalReport + " | " + obs)) : obs
+              });
+            });
+          });
+          showMsg("🚫 No presentación registrada: " + presentTeam.name + " gana 3 - 0");
         };
 
         const toggleLineup = function (matchId, teamId, playerId) {
@@ -2197,6 +2223,8 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
         const renderScoreboard = function (m, teamA, teamB) {
           const played = m.status !== "Por jugar";
           const live = m.status === "En Vivo";
+          const isWo = Boolean(m.noShowTeamId || m.status === "Ganado por W.O.");
+          const absentName = m.noShowTeamId ? getTeam(m.noShowTeamId).name : "";
           const seal = function (t) { return t.logoUrl ? h("img", { src: t.logoUrl, alt: "", className: "tno-seal" }) : h("span", { className: "tno-seal-emoji" }, t.badge); };
           const scorersOf = function (tid) {
             const cnt = {};
@@ -2209,7 +2237,7 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
           return h("div", { className: "space-y-3" },
             h("div", { className: "flex justify-between items-start gap-2 text-[11px]" },
               h("span", { className: "font-semibold text-slate-500" }, m.round + " · " + when),
-              h("span", { className: "font-black whitespace-nowrap " + (live ? "text-rose-600 animate-pulse" : played ? "text-slate-800" : "text-slate-400") }, live ? "🔴 EN VIVO" : m.status)),
+              h("span", { className: "font-black whitespace-nowrap " + (live ? "text-rose-600 animate-pulse" : isWo ? "text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full" : played ? "text-slate-800" : "text-slate-400") }, live ? "🔴 EN VIVO" : isWo ? "🚫 W.O. (3-0)" : m.status)),
             h("div", { className: "flex items-center justify-between gap-2" },
               h("div", { className: "flex flex-col items-center w-1/3 gap-1 text-center" }, seal(teamA)),
               played
@@ -2220,6 +2248,9 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
               h("div", { className: "w-1/3 text-sm font-extrabold text-slate-800 leading-tight text-center" }, teamA.name),
               h("div", { className: "w-1/3" }),
               h("div", { className: "w-1/3 text-sm font-extrabold text-slate-800 leading-tight text-center" }, teamB.name)),
+            isWo && h("div", { className: "bg-amber-50 border border-amber-200 text-amber-900 rounded-xl px-2.5 py-1 text-[10px] font-bold text-center" },
+              "🚫 No se presentó: " + (absentName || "Equipo ausente") + " · Victoria 3-0 por reglamento"
+            ),
             (sa.length > 0 || sb.length > 0) && h("div", { className: "flex items-start gap-2 pt-1 border-t border-slate-100" }, list(sa, "text-left"), h("span", { className: "text-sm" }, "⚽"), list(sb, "text-right")));
         };
 
@@ -2246,7 +2277,8 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
           const mismatch = vg.length > 0 && (g1 !== m.score1 || g2 !== m.score2);
           if (orphan) issues.push(orphan + " registro(s) huérfano(s): equipo o jugador que ya no corresponde al partido");
           if (mismatch) issues.push("marcador " + m.score1 + "-" + m.score2 + " pero goles registrados " + g1 + "-" + g2);
-          if (vg.length === 0 && (m.score1 > 0 || m.score2 > 0)) issues.push("marcador " + m.score1 + "-" + m.score2 + " sin goles de jugadores registrados");
+          const isWoAudit = Boolean(m.noShowTeamId || m.status === "Ganado por W.O.");
+          if (!isWoAudit && vg.length === 0 && (m.score1 > 0 || m.score2 > 0)) issues.push("marcador " + m.score1 + "-" + m.score2 + " sin goles de jugadores registrados");
           if (noLineup) issues.push(noLineup + " registro(s) de jugador que no está en la alineación");
           return { m: m, g1: g1, g2: g2, orphan: orphan, mismatch: mismatch, issues: issues, vg: vg, vc: vc };
         });
@@ -3387,6 +3419,47 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
                       )
                     ),
                     h("div", { className: "p-3 space-y-4" },
+                      // OPCIÓN DE NO PRESENTACIÓN (W.O. 3 - 0 POR REGLAMENTO)
+                      h("div", { className: "bg-amber-50 border border-amber-200 rounded-2xl p-3 space-y-2" },
+                        h("div", { className: "flex justify-between items-center gap-2" },
+                          h("span", { className: "text-[11px] font-black text-amber-950 uppercase tracking-wider" }, "🚫 No Presentación (W.O. 3 - 0)"),
+                          (activeVocaliaMatch.noShowTeamId || activeVocaliaMatch.status === "Ganado por W.O.") && h("span", { className: "bg-amber-200 text-amber-950 text-[9px] font-black px-2 py-0.5 rounded-full" }, "ACTIVO")
+                        ),
+                        (activeVocaliaMatch.noShowTeamId || activeVocaliaMatch.status === "Ganado por W.O.") && h("div", { className: "bg-white border border-amber-300 rounded-xl p-2.5 text-[11px] font-bold text-slate-800 flex items-center justify-between gap-2" },
+                          h("span", null,
+                            "No se presentó: ",
+                            h("b", { className: "text-rose-700" }, activeVocaliaMatch.noShowTeamId ? getTeam(activeVocaliaMatch.noShowTeamId).name : "Equipo ausente"),
+                            " · Gana ",
+                            h("b", { className: "text-emerald-700" }, activeVocaliaMatch.noShowTeamId ? getTeam(activeVocaliaMatch.noShowTeamId === activeVocaliaMatch.t1 ? activeVocaliaMatch.t2 : activeVocaliaMatch.t1).name : "Rival"),
+                            " 3 - 0"
+                          ),
+                          canEditVocalia && (!activeVocaliaMatch.isSubmitted || isSuperAdmin) && h("button", {
+                            type: "button",
+                            onClick: function () {
+                              setMatches(function (prev) {
+                                return prev.map(function (m) {
+                                  if (m.id !== activeVocaliaMatch.id) return m;
+                                  return Object.assign({}, m, { score1: 0, score2: 0, status: "Por jugar", noShowTeamId: "" });
+                                });
+                              });
+                              showMsg("↩️ W.O. anulado, partido vuelto a Por jugar");
+                            },
+                            className: "bg-slate-200 hover:bg-slate-300 text-slate-800 font-black text-[10px] px-2.5 py-1 rounded-lg shrink-0"
+                          }, "Quitar W.O.")
+                        ),
+                        canEditVocalia && (!activeVocaliaMatch.isSubmitted || isSuperAdmin) && h("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-1.5" },
+                          h("button", {
+                            type: "button",
+                            onClick: function () { applyNoShowWalkover(activeVocaliaMatch.id, activeVocaliaMatch.t1); },
+                            className: "tno-voc-btn bg-rose-600 hover:bg-rose-700 text-white font-black text-[10px] py-2 px-2.5 rounded-xl shadow text-center"
+                          }, "🚫 No se presentó " + getTeam(activeVocaliaMatch.t1).name + " (0-3)"),
+                          h("button", {
+                            type: "button",
+                            onClick: function () { applyNoShowWalkover(activeVocaliaMatch.id, activeVocaliaMatch.t2); },
+                            className: "tno-voc-btn bg-rose-600 hover:bg-rose-700 text-white font-black text-[10px] py-2 px-2.5 rounded-xl shadow text-center"
+                          }, "🚫 No se presentó " + getTeam(activeVocaliaMatch.t2).name + " (3-0)")
+                        )
+                      ),
                       h("div", { className: "space-y-3" },
                         h("div", { className: "flex justify-between items-center gap-2" },
                           h("div", { className: "text-[11px] font-black text-slate-500 uppercase tracking-wider" }, "Alineación y Sucesos (Goles/Tarjetas)"),
@@ -3959,12 +4032,19 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
                       h("label", { className: "block text-[10px] font-bold text-slate-500 mb-1" }, "Estado"),
                       h("select", {
                         value: editingMatch.status,
-                        onChange: function (e) { setEditingMatch(Object.assign({}, editingMatch, { status: e.target.value })); },
+                        onChange: function (e) {
+                          const nextSt = e.target.value;
+                          setEditingMatch(Object.assign({}, editingMatch, {
+                            status: nextSt,
+                            noShowTeamId: nextSt === "Ganado por W.O." ? (editingMatch.noShowTeamId || editingMatch.t2) : ""
+                          }));
+                        },
                         className: "w-full border border-slate-300 rounded-lg py-1.5 px-1 text-[10px] font-bold bg-white text-slate-800"
                       },
                         h("option", { value: "Por jugar" }, "Por jugar"),
                         h("option", { value: "En Vivo" }, "En Vivo"),
-                        h("option", { value: "Finalizado" }, "Finalizado")
+                        h("option", { value: "Finalizado" }, "Finalizado"),
+                        h("option", { value: "Ganado por W.O." }, "Ganado por W.O. (3-0)")
                       )
                     ),
                     h("div", { className: "text-center" },
@@ -3976,6 +4056,30 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
                         onChange: function (e) { setEditingMatch(Object.assign({}, editingMatch, { score2: Math.max(0, parseInt(e.target.value) || 0) })); },
                         className: "w-full border border-slate-300 rounded-lg py-1.5 text-center font-black text-sm text-slate-900"
                       })
+                    )
+                  ),
+                  h("div", { className: "bg-amber-50 border border-amber-200 p-2.5 rounded-xl space-y-1.5" },
+                    h("label", { className: "block text-[10px] font-black text-amber-900 uppercase" }, "🚫 No Presentación (Reglamento 3 - 0)"),
+                    h("select", {
+                      value: editingMatch.noShowTeamId || "",
+                      onChange: function (e) {
+                        const tid = e.target.value;
+                        if (!tid) {
+                          setEditingMatch(Object.assign({}, editingMatch, { noShowTeamId: "", status: editingMatch.status === "Ganado por W.O." ? "Por jugar" : editingMatch.status }));
+                        } else {
+                          setEditingMatch(Object.assign({}, editingMatch, {
+                            noShowTeamId: tid,
+                            score1: tid === editingMatch.t1 ? 0 : 3,
+                            score2: tid === editingMatch.t2 ? 0 : 3,
+                            status: "Ganado por W.O."
+                          }));
+                        }
+                      },
+                      className: "w-full border border-amber-300 rounded-lg px-2.5 py-1.5 text-xs font-bold bg-white text-slate-800"
+                    },
+                      h("option", { value: "" }, "-- Ambos equipos se presentaron --"),
+                      h("option", { value: editingMatch.t1 }, "No se presentó: " + getTeam(editingMatch.t1).name + " (Gana 0-3)"),
+                      h("option", { value: editingMatch.t2 }, "No se presentó: " + getTeam(editingMatch.t2).name + " (Gana 3-0)")
                     )
                   ),
                   h("div", null,
@@ -4126,7 +4230,9 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
               const tA = getTeam(flyerMatch.t1);
               const tB = getTeam(flyerMatch.t2);
               const isPlayed = flyerMatch.status && flyerMatch.status !== "Por jugar";
+              const isWoFlyer = Boolean(flyerMatch.noShowTeamId || flyerMatch.status === "Ganado por W.O.");
               const scoreText = isPlayed ? ((flyerMatch.score1 || 0) + " - " + (flyerMatch.score2 || 0)) : "VS";
+              const woNoteFlyer = isWoFlyer ? ("W.O. • No se presentó " + (flyerMatch.noShowTeamId ? getTeam(flyerMatch.noShowTeamId).name : "rival")) : "";
               const penText = (flyerMatch.status && flyerMatch.s1 !== undefined && flyerMatch.s1 === flyerMatch.s2 && ((flyerMatch.p1 || 0) > 0 || (flyerMatch.p2 || 0) > 0))
                 ? ("(" + (flyerMatch.p1 || 0) + " - " + (flyerMatch.p2 || 0) + " pen)")
                 : "";
@@ -4137,7 +4243,7 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
 
               const buildShareText = function () {
                 return "🏆 *" + BRAND.title + "* (" + flyerMatch.round + ")\n" +
-                  "⚽ *" + tA.name + "* " + scoreText + " *" + tB.name + "*" + (penText ? " " + penText : "") + "\n" +
+                  "⚽ *" + tA.name + "* " + scoreText + " *" + tB.name + "*" + (penText ? " " + penText : "") + (woNoteFlyer ? (" (" + woNoteFlyer + ")") : "") + "\n" +
                   "📅 " + whenText + "\n" +
                   "🏟️ " + courtText + " • " + BRAND.code + "\n" +
                   "📋 Vocal: " + vocalText +
