@@ -3419,47 +3419,6 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
                       )
                     ),
                     h("div", { className: "p-3 space-y-4" },
-                      // OPCIÓN DE NO PRESENTACIÓN (W.O. 3 - 0 POR REGLAMENTO)
-                      h("div", { className: "bg-amber-50 border border-amber-200 rounded-2xl p-3 space-y-2" },
-                        h("div", { className: "flex justify-between items-center gap-2" },
-                          h("span", { className: "text-[11px] font-black text-amber-950 uppercase tracking-wider" }, "🚫 No Presentación (W.O. 3 - 0)"),
-                          (activeVocaliaMatch.noShowTeamId || activeVocaliaMatch.status === "Ganado por W.O.") && h("span", { className: "bg-amber-200 text-amber-950 text-[9px] font-black px-2 py-0.5 rounded-full" }, "ACTIVO")
-                        ),
-                        (activeVocaliaMatch.noShowTeamId || activeVocaliaMatch.status === "Ganado por W.O.") && h("div", { className: "bg-white border border-amber-300 rounded-xl p-2.5 text-[11px] font-bold text-slate-800 flex items-center justify-between gap-2" },
-                          h("span", null,
-                            "No se presentó: ",
-                            h("b", { className: "text-rose-700" }, activeVocaliaMatch.noShowTeamId ? getTeam(activeVocaliaMatch.noShowTeamId).name : "Equipo ausente"),
-                            " · Gana ",
-                            h("b", { className: "text-emerald-700" }, activeVocaliaMatch.noShowTeamId ? getTeam(activeVocaliaMatch.noShowTeamId === activeVocaliaMatch.t1 ? activeVocaliaMatch.t2 : activeVocaliaMatch.t1).name : "Rival"),
-                            " 3 - 0"
-                          ),
-                          canEditVocalia && (!activeVocaliaMatch.isSubmitted || isSuperAdmin) && h("button", {
-                            type: "button",
-                            onClick: function () {
-                              setMatches(function (prev) {
-                                return prev.map(function (m) {
-                                  if (m.id !== activeVocaliaMatch.id) return m;
-                                  return Object.assign({}, m, { score1: 0, score2: 0, status: "Por jugar", noShowTeamId: "" });
-                                });
-                              });
-                              showMsg("↩️ W.O. anulado, partido vuelto a Por jugar");
-                            },
-                            className: "bg-slate-200 hover:bg-slate-300 text-slate-800 font-black text-[10px] px-2.5 py-1 rounded-lg shrink-0"
-                          }, "Quitar W.O.")
-                        ),
-                        canEditVocalia && (!activeVocaliaMatch.isSubmitted || isSuperAdmin) && h("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-1.5" },
-                          h("button", {
-                            type: "button",
-                            onClick: function () { applyNoShowWalkover(activeVocaliaMatch.id, activeVocaliaMatch.t1); },
-                            className: "tno-voc-btn bg-rose-600 hover:bg-rose-700 text-white font-black text-[10px] py-2 px-2.5 rounded-xl shadow text-center"
-                          }, "🚫 No se presentó " + getTeam(activeVocaliaMatch.t1).name + " (0-3)"),
-                          h("button", {
-                            type: "button",
-                            onClick: function () { applyNoShowWalkover(activeVocaliaMatch.id, activeVocaliaMatch.t2); },
-                            className: "tno-voc-btn bg-rose-600 hover:bg-rose-700 text-white font-black text-[10px] py-2 px-2.5 rounded-xl shadow text-center"
-                          }, "🚫 No se presentó " + getTeam(activeVocaliaMatch.t2).name + " (3-0)")
-                        )
-                      ),
                       h("div", { className: "space-y-3" },
                         h("div", { className: "flex justify-between items-center gap-2" },
                           h("div", { className: "text-[11px] font-black text-slate-500 uppercase tracking-wider" }, "Alineación y Sucesos (Goles/Tarjetas)"),
@@ -3484,9 +3443,32 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
                         ),
                         [activeVocaliaMatch.t1, activeVocaliaMatch.t2].map(function (tid) {
                           const tm = getTeam(tid);
+                          const isThisTeamAbsent = activeVocaliaMatch.noShowTeamId === tid;
+                          const canToggleWo = canEditVocalia && (!activeVocaliaMatch.isSubmitted || isSuperAdmin);
                           return h("div", { key: tid, className: "bg-slate-50 border border-slate-200 rounded-xl overflow-hidden" },
-                            h("div", { className: "bg-slate-200 px-3 py-2 text-[11px] font-black text-slate-700 flex justify-between items-center" },
-                              h("span", null, "🛡️ ", tm.name)
+                            h("div", { className: "bg-slate-200 px-3 py-2 text-[11px] font-black text-slate-700 flex justify-between items-center gap-2" },
+                              h("span", { className: "truncate" }, "🛡️ ", tm.name),
+                              canToggleWo
+                                ? h("button", {
+                                    type: "button",
+                                    onClick: function () {
+                                      if (isThisTeamAbsent) {
+                                        setMatches(function (prev) {
+                                          return prev.map(function (m) {
+                                            if (m.id !== activeVocaliaMatch.id) return m;
+                                            return Object.assign({}, m, { score1: 0, score2: 0, status: "Por jugar", noShowTeamId: "" });
+                                          });
+                                        });
+                                        showMsg("↩️ Marcado como presentado");
+                                      } else {
+                                        applyNoShowWalkover(activeVocaliaMatch.id, tid);
+                                      }
+                                    },
+                                    className: (isThisTeamAbsent
+                                      ? "bg-amber-500 hover:bg-amber-600 text-slate-950 ring-2 ring-amber-700"
+                                      : "bg-rose-600 hover:bg-rose-700 text-white") + " text-[10px] font-black px-2.5 py-1 rounded-lg shadow shrink-0 transition active:scale-95"
+                                  }, isThisTeamAbsent ? "🚫 NO SE PRESENTÓ (0-3) · Quitar" : "NO SE PRESENTÓ")
+                                : (isThisTeamAbsent && h("span", { className: "bg-rose-600 text-white text-[9px] font-black px-2 py-0.5 rounded-lg shrink-0" }, "🚫 NO SE PRESENTÓ"))
                             ),
                             renderVocSearch(tid, tm),
                             h("div", { className: "divide-y divide-slate-200" },
