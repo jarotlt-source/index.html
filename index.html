@@ -63,6 +63,19 @@
     }
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    @media (max-width: 1023px) {
+      .tno-main { padding: 12px 12px 24px !important; -webkit-overflow-scrolling: touch; }
+      .tno-main button { min-height: 36px; touch-action: manipulation; }
+      .tno-nav { padding: 6px 4px calc(8px + env(safe-area-inset-bottom, 0px)) !important; min-height: 60px; }
+      .tno-nav > button { min-height: 46px !important; justify-content: center; }
+      .tno-nav > button span:first-child { font-size: 18px !important; padding: 2px 10px !important; }
+      .tno-nav > button span:last-child { font-size: 10px !important; }
+      .tno-voc-player-row { flex-wrap: wrap !important; gap: 8px !important; padding: 10px 10px !important; }
+      .tno-voc-actions { flex-wrap: wrap !important; gap: 6px !important; width: 100%; justify-content: flex-end; }
+      .tno-voc-btn { min-height: 38px !important; padding: 6px 10px !important; font-size: 11px !important; border-radius: 10px !important; }
+      .tno-voc-undo { min-height: 38px !important; padding: 6px 12px !important; font-size: 11px !important; }
+      .tno-top { padding: 8px 10px !important; gap: 6px; }
+    }
   </style>
 </head>
 <body class="bg-[#070b14] text-slate-900">
@@ -632,6 +645,8 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
         const [mode, setMode] = useState("menu");
         const [name, setName] = useState("");
         const [code, setCode] = useState("");
+        const [confirmDelId, setConfirmDelId] = useState(null);
+        const isAdmin = Boolean(authUser && authUser.role === "admin");
         BRAND = BRAND_GENERAL;
         useEffect(function () { if (!authUser && cur !== null) setCur(null); }, [authUser]);
 
@@ -677,8 +692,43 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
               h("button", { type: "button", onClick: function () { setMode("menu"); }, className: "w-full text-slate-400 text-sm" }, "← Volver")
             ),
             mode === "enter" && h("div", { className: "space-y-2" },
-              champs.map(function (c) { return h("button", { key: c.id, onClick: function () { setCur(c.id); }, className: big }, "🏆 " + c.name + "  ·  " + (c.code || (c.id === "principal" ? "TNO" : deriveCode(c.name)))); }),
-              h("button", { onClick: function () { setMode("menu"); }, className: "w-full text-slate-400 text-sm pt-2" }, "← Volver")
+              champs.map(function (c) {
+                const canDeleteChamp = isAdmin && champs.length > 1;
+                const isConfirming = confirmDelId === c.id;
+                return h("div", { key: c.id, className: "flex items-center gap-2" },
+                  h("button", {
+                    key: c.id,
+                    onClick: function () { setConfirmDelId(null); setCur(c.id); },
+                    className: big + " flex-1 min-w-0"
+                  }, "🏆 " + c.name + "  ·  " + (c.code || (c.id === "principal" ? "TNO" : deriveCode(c.name)))),
+                  canDeleteChamp && (!isConfirming
+                    ? h("button", {
+                        type: "button",
+                        title: "Eliminar torneo",
+                        onClick: function (e) { e.stopPropagation(); setConfirmDelId(c.id); },
+                        className: "bg-rose-500/15 hover:bg-rose-500/30 border border-rose-500/30 text-rose-300 font-black px-3.5 py-4 rounded-2xl text-sm shrink-0 transition"
+                      }, "🗑️")
+                    : h("div", { className: "flex items-center gap-1 shrink-0" },
+                        h("button", {
+                          type: "button",
+                          onClick: function (e) {
+                            e.stopPropagation();
+                            const remaining = champs.filter(function (x) { return x.id !== c.id; });
+                            setChamps(remaining);
+                            setConfirmDelId(null);
+                            if (cur === c.id) setCur(null);
+                          },
+                          className: "bg-rose-600 hover:bg-rose-500 text-white font-black px-3 py-4 rounded-2xl text-xs transition"
+                        }, "Eliminar"),
+                        h("button", {
+                          type: "button",
+                          onClick: function (e) { e.stopPropagation(); setConfirmDelId(null); },
+                          className: "bg-white/10 hover:bg-white/20 text-slate-300 font-bold px-2.5 py-4 rounded-2xl text-xs transition"
+                        }, "✕")
+                      ))
+                );
+              }),
+              h("button", { onClick: function () { setConfirmDelId(null); setMode("menu"); }, className: "w-full text-slate-400 text-sm pt-2" }, "← Volver")
             )
           )
         );
@@ -2734,6 +2784,7 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
               h("span", { className: "font-semibold tracking-wider truncate text-[11px] max-w-[140px]" }, "👤 ", authUser ? authUser.name : "Invitado"),
               h("div", { className: "flex items-center gap-1.5 shrink-0" },
                 isSuperAdmin ? h("span", { className: "bg-amber-400 text-slate-950 px-1.5 py-0.5 rounded font-black text-[9px]" }, "SUPER ADMIN") : null,
+                props.onExit && h("button", { onClick: props.onExit, className: "bg-white/10 hover:bg-white/20 text-emerald-200 px-2 py-0.5 rounded font-bold text-[10px]" }, "🏆 Torneos"),
                 !authUser || authUser.role === "guest" ? h("button", {
                   onClick: function () { setAuthScreen("login"); },
                   className: "bg-emerald-500 hover:bg-emerald-400 text-slate-950 px-2 py-0.5 rounded font-black text-[10px]"
@@ -3337,7 +3388,27 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
                     ),
                     h("div", { className: "p-3 space-y-4" },
                       h("div", { className: "space-y-3" },
-                        h("div", { className: "text-[11px] font-black text-slate-500 uppercase tracking-wider" }, "Alineación y Sucesos (Goles/Tarjetas)"),
+                        h("div", { className: "flex justify-between items-center gap-2" },
+                          h("div", { className: "text-[11px] font-black text-slate-500 uppercase tracking-wider" }, "Alineación y Sucesos (Goles/Tarjetas)"),
+                          canEditVocalia && (!activeVocaliaMatch.isSubmitted || isSuperAdmin) && h("button", {
+                            type: "button",
+                            onClick: function () {
+                              const gList = activeVocaliaMatch.matchGoals || [];
+                              const cList = activeVocaliaMatch.matchCards || [];
+                              const lastG = gList.length ? gList[gList.length - 1] : null;
+                              const lastC = cList.length ? cList[cList.length - 1] : null;
+                              if (!lastG && !lastC) { showMsg("No hay eventos recientes para deshacer"); return; }
+                              const gTs = lastG ? parseInt((lastG.id || "").split("_")[1] || 0, 10) : 0;
+                              const cTs = lastC ? parseInt((lastC.id || "").split("_")[1] || 0, 10) : 0;
+                              if (gTs >= cTs && lastG) {
+                                removePlayerGoal(activeVocaliaMatch.id, lastG.teamId, lastG.playerId);
+                              } else if (lastC) {
+                                handleDeleteMatchCard(activeVocaliaMatch.id, lastC.id);
+                              }
+                            },
+                            className: "tno-voc-undo bg-slate-800 hover:bg-slate-700 text-amber-300 text-[10px] font-black px-2.5 py-1 rounded-lg shadow shrink-0"
+                          }, "↩️ Deshacer último")
+                        ),
                         [activeVocaliaMatch.t1, activeVocaliaMatch.t2].map(function (tid) {
                           const tm = getTeam(tid);
                           return h("div", { key: tid, className: "bg-slate-50 border border-slate-200 rounded-xl overflow-hidden" },
@@ -3354,7 +3425,7 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
                                 const yellowCountInMatch = matchCardsForPlayer.filter(function (c) { return c.type === "yellow"; }).length;
                                 const redCountInMatch = matchCardsForPlayer.filter(function (c) { return c.type === "red"; }).length;
                                 const goalsInMatch = (activeVocaliaMatch.matchGoals || []).filter(function (g) { return g.playerId === p.id && g.teamId === tid; }).length;
-                                return h("div", { key: p.id, className: "p-2 flex justify-between items-center transition " + (redCountInMatch > 0 ? "bg-rose-50/80" : yellowCountInMatch > 0 ? "bg-amber-50/80" : isStarter ? "bg-emerald-50/50" : "opacity-75") },
+                                return h("div", { key: p.id, className: "tno-voc-player-row p-2 flex justify-between items-center transition " + (redCountInMatch > 0 ? "bg-rose-50/80" : yellowCountInMatch > 0 ? "bg-amber-50/80" : isStarter ? "bg-emerald-50/50" : "opacity-75") },
                                   h("div", {
                                     className: "flex gap-1.5 items-center flex-1 cursor-pointer flex-wrap",
                                     onClick: function () {
@@ -3372,37 +3443,37 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
                                     yellowCountInMatch > 0 && h("span", { className: "bg-yellow-200 text-yellow-900 border border-yellow-400 text-[9px] font-black px-1.5 py-0.5 rounded-full shadow-sm" }, "🟨x" + yellowCountInMatch),
                                     redCountInMatch > 0 && h("span", { className: "bg-rose-600 text-white text-[9px] font-black px-1.5 py-0.5 rounded-full shadow-sm" }, "🟥x" + redCountInMatch)
                                   ),
-                                  h("div", { className: "flex gap-1 items-center shrink-0" },
+                                  h("div", { className: "tno-voc-actions flex gap-1 items-center shrink-0" },
                                     h("span", { className: "text-[9px] px-1.5 py-0.5 rounded " + (isStarter ? "bg-emerald-700 text-white" : "bg-slate-200 text-slate-600") }, isStarter ? "Titular" : "Suplente"),
                                     h("button", {
                                       disabled: !canEditVocalia || (activeVocaliaMatch.isSubmitted && !isSuperAdmin),
                                       onClick: function () { addPlayerStat(activeVocaliaMatch.id, tid, p.id, "goals"); },
-                                      className: "bg-emerald-600 active:scale-95 text-white px-2 py-0.5 rounded font-bold text-[10px] disabled:opacity-50"
+                                      className: "tno-voc-btn bg-emerald-600 active:scale-95 text-white px-2 py-0.5 rounded font-bold text-[10px] disabled:opacity-50"
                                     }, "+⚽"),
                                     h("button", {
                                       disabled: !canEditVocalia || (activeVocaliaMatch.isSubmitted && !isSuperAdmin) || goalsInMatch < 1,
                                       onClick: function () { removePlayerGoal(activeVocaliaMatch.id, tid, p.id); },
-                                      className: "bg-rose-600 active:scale-95 text-white px-2 py-0.5 rounded font-bold text-[10px] disabled:opacity-30"
+                                      className: "tno-voc-btn bg-rose-600 active:scale-95 text-white px-2 py-0.5 rounded font-bold text-[10px] disabled:opacity-30"
                                     }, "−⚽"),
                                     h("button", {
                                       disabled: !canEditVocalia || (activeVocaliaMatch.isSubmitted && !isSuperAdmin),
                                       onClick: function () { addPlayerStat(activeVocaliaMatch.id, tid, p.id, "yellow"); },
-                                      className: (yellowCountInMatch > 0 ? "bg-yellow-400 ring-2 ring-amber-600 text-slate-950" : "bg-yellow-300 text-slate-900") + " active:scale-95 px-1.5 py-0.5 rounded font-black text-[10px] disabled:opacity-50"
+                                      className: "tno-voc-btn " + (yellowCountInMatch > 0 ? "bg-yellow-400 ring-2 ring-amber-600 text-slate-950" : "bg-yellow-300 text-slate-900") + " active:scale-95 px-1.5 py-0.5 rounded font-black text-[10px] disabled:opacity-50"
                                     }, yellowCountInMatch > 0 ? "🟨" + yellowCountInMatch : "🟨"),
                                     h("button", {
                                       disabled: !canEditVocalia || (activeVocaliaMatch.isSubmitted && !isSuperAdmin) || yellowCountInMatch < 1,
                                       onClick: function () { removePlayerCard(activeVocaliaMatch.id, p.id, "yellow"); },
-                                      className: "bg-yellow-100 text-yellow-900 border border-yellow-400 active:scale-95 px-1 py-0.5 rounded font-black text-[9px] disabled:opacity-30"
+                                      className: "tno-voc-btn bg-yellow-100 text-yellow-900 border border-yellow-400 active:scale-95 px-1 py-0.5 rounded font-black text-[9px] disabled:opacity-30"
                                     }, "−🟨"),
                                     h("button", {
                                       disabled: !canEditVocalia || (activeVocaliaMatch.isSubmitted && !isSuperAdmin),
                                       onClick: function () { addPlayerStat(activeVocaliaMatch.id, tid, p.id, "red"); },
-                                      className: (redCountInMatch > 0 ? "bg-rose-700 ring-2 ring-rose-950 text-white" : "bg-rose-600 text-white") + " active:scale-95 px-1.5 py-0.5 rounded font-black text-[10px] disabled:opacity-50"
+                                      className: "tno-voc-btn " + (redCountInMatch > 0 ? "bg-rose-700 ring-2 ring-rose-950 text-white" : "bg-rose-600 text-white") + " active:scale-95 px-1.5 py-0.5 rounded font-black text-[10px] disabled:opacity-50"
                                     }, redCountInMatch > 0 ? "🟥" + redCountInMatch : "🟥"),
                                     h("button", {
                                       disabled: !canEditVocalia || (activeVocaliaMatch.isSubmitted && !isSuperAdmin) || redCountInMatch < 1,
                                       onClick: function () { removePlayerCard(activeVocaliaMatch.id, p.id, "red"); },
-                                      className: "bg-rose-100 text-rose-900 border border-rose-400 active:scale-95 px-1 py-0.5 rounded font-black text-[9px] disabled:opacity-30"
+                                      className: "tno-voc-btn bg-rose-100 text-rose-900 border border-rose-400 active:scale-95 px-1 py-0.5 rounded font-black text-[9px] disabled:opacity-30"
                                     }, "−🟥")
                                   )
                                 );
@@ -4050,44 +4121,334 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
               )
             ),
 
-            // MODAL 5: FLYER COMPARTIBLE
-            flyerMatch && h("div", { className: "fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4" },
-              h("div", { className: "bg-gradient-to-br from-slate-950 via-emerald-950 to-slate-900 w-full max-w-sm rounded-3xl p-6 shadow-2xl text-white space-y-4 border border-emerald-500/40 relative" },
-                h("div", { className: "flex justify-between items-center" },
-                  h("span", { className: "bg-emerald-500 text-slate-950 text-[10px] font-black px-3 py-1 rounded-full uppercase" }, BRAND.code + " • ", flyerMatch.round),
-                  h("button", { onClick: function () { setFlyerMatch(null); }, className: "text-slate-400 hover:text-white font-black text-lg" }, "✕")
-                ),
-                h("div", { className: "text-center space-y-1" },
-                  h("div", { className: "text-xs text-emerald-300 font-extrabold uppercase tracking-widest" }, "Campeonato Corporativo 2026"),
-                  h("h3", { className: "text-lg font-black tracking-wide" }, "GRAN ENCUENTRO")
-                ),
-                h("div", { className: "bg-white/10 backdrop-blur rounded-2xl p-4 border border-white/15 flex justify-between items-center text-center" },
-                  h("div", { className: "w-2/5 flex flex-col items-center gap-1.5" },
-                    getTeam(flyerMatch.t1).logoUrl ? h("img", { src: getTeam(flyerMatch.t1).logoUrl, className: "w-12 h-12 object-contain", alt: "" }) : h("span", { className: "text-3xl" }, getTeam(flyerMatch.t1).badge),
-                    h("span", { className: "text-[11px] font-black leading-tight" }, getTeam(flyerMatch.t1).name)
+            // MODAL 5: FLYER COMPARTIBLE (IMAGEN PNG + COMPARTIR NATIVO / WHATSAPP / DESCARGA)
+            flyerMatch && (function () {
+              const tA = getTeam(flyerMatch.t1);
+              const tB = getTeam(flyerMatch.t2);
+              const isPlayed = flyerMatch.status && flyerMatch.status !== "Por jugar";
+              const scoreText = isPlayed ? ((flyerMatch.score1 || 0) + " - " + (flyerMatch.score2 || 0)) : "VS";
+              const penText = (flyerMatch.status && flyerMatch.s1 !== undefined && flyerMatch.s1 === flyerMatch.s2 && ((flyerMatch.p1 || 0) > 0 || (flyerMatch.p2 || 0) > 0))
+                ? ("(" + (flyerMatch.p1 || 0) + " - " + (flyerMatch.p2 || 0) + " pen)")
+                : "";
+              const whenText = flyerMatch.customDateTime || (flyerMatch.matchDate ? (flyerMatch.matchDate + (flyerMatch.matchTime ? " • " + flyerMatch.matchTime : "")) : (flyerMatch.round + " • " + (flyerMatch.time || "Por definir")));
+              const courtText = flyerMatch.court || "Cancha Principal";
+              const vocalText = flyerMatch.vocalTeamId ? getTeam(flyerMatch.vocalTeamId).name : "Por asignar";
+              const pageUrl = (window.location.href && window.location.href.indexOf("http") === 0) ? window.location.href : "";
+
+              const buildShareText = function () {
+                return "🏆 *" + BRAND.title + "* (" + flyerMatch.round + ")\n" +
+                  "⚽ *" + tA.name + "* " + scoreText + " *" + tB.name + "*" + (penText ? " " + penText : "") + "\n" +
+                  "📅 " + whenText + "\n" +
+                  "🏟️ " + courtText + " • " + BRAND.code + "\n" +
+                  "📋 Vocal: " + vocalText +
+                  (pageUrl ? ("\n📲 " + pageUrl) : "");
+              };
+
+              const renderFlyerPngBlob = function () {
+                return new Promise(function (resolve) {
+                  try {
+                    const W = 900, H = 1120;
+                    const canvas = document.createElement("canvas");
+                    canvas.width = W;
+                    canvas.height = H;
+                    const ctx = canvas.getContext("2d");
+
+                    // Fondo degradado deportivo oscuro
+                    const bg = ctx.createLinearGradient(0, 0, W, H);
+                    bg.addColorStop(0, "#050912");
+                    bg.addColorStop(0.5, "#063729");
+                    bg.addColorStop(1, "#070d19");
+                    ctx.fillStyle = bg;
+                    ctx.fillRect(0, 0, W, H);
+
+                    // Resplandor superior
+                    const glow = ctx.createRadialGradient(W / 2, 220, 40, W / 2, 220, 460);
+                    glow.addColorStop(0, "rgba(16, 185, 129, 0.25)");
+                    glow.addColorStop(1, "rgba(16, 185, 129, 0)");
+                    ctx.fillStyle = glow;
+                    ctx.fillRect(0, 0, W, H);
+
+                    // Marco exterior
+                    ctx.strokeStyle = "rgba(52, 211, 153, 0.45)";
+                    ctx.lineWidth = 4;
+                    ctx.beginPath();
+                    ctx.roundRect(32, 32, W - 64, H - 64, 42);
+                    ctx.stroke();
+
+                    // Pastilla superior de torneo / jornada
+                    ctx.fillStyle = "#10b981";
+                    ctx.beginPath();
+                    ctx.roundRect(W / 2 - 220, 74, 440, 46, 23);
+                    ctx.fill();
+                    ctx.fillStyle = "#022c22";
+                    ctx.font = "900 21px sans-serif";
+                    ctx.textAlign = "center";
+                    ctx.fillText((BRAND.code + " • " + flyerMatch.round).toUpperCase().slice(0, 34), W / 2, 104);
+
+                    // Título del campeonato
+                    ctx.fillStyle = "#6ee7b7";
+                    ctx.font = "800 24px sans-serif";
+                    ctx.fillText(String(BRAND.title || "CAMPEONATO").toUpperCase().slice(0, 38), W / 2, 168);
+
+                    ctx.fillStyle = "#ffffff";
+                    ctx.font = "900 44px sans-serif";
+                    ctx.fillText(isPlayed ? "RESULTADO OFICIAL" : "GRAN ENCUENTRO", W / 2, 224);
+
+                    // Tarjeta central de enfrentamiento
+                    ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
+                    ctx.strokeStyle = "rgba(255, 255, 255, 0.18)";
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.roundRect(64, 270, W - 128, 430, 36);
+                    ctx.fill();
+                    ctx.stroke();
+
+                    const drawWrappedName = function (name, cx, startY) {
+                      ctx.fillStyle = "#ffffff";
+                      ctx.font = "900 25px sans-serif";
+                      ctx.textAlign = "center";
+                      const words = String(name || "").split(/\s+/);
+                      const lines = [];
+                      let line = "";
+                      words.forEach(function (w) {
+                        const test = line ? (line + " " + w) : w;
+                        if (ctx.measureText(test).width > 260 && line) {
+                          lines.push(line);
+                          line = w;
+                        } else {
+                          line = test;
+                        }
+                      });
+                      if (line) lines.push(line);
+                      lines.slice(0, 3).forEach(function (ln, idx) {
+                        ctx.fillText(ln, cx, startY + idx * 32);
+                      });
+                    };
+
+                    const loadCrest = function (team) {
+                      return new Promise(function (res) {
+                        if (!team.logoUrl) return res(null);
+                        const im = new Image();
+                        im.crossOrigin = "anonymous";
+                        im.onload = function () { res(im); };
+                        im.onerror = function () { res(null); };
+                        im.src = team.logoUrl;
+                      });
+                    };
+
+                    Promise.all([loadCrest(tA), loadCrest(tB)]).then(function (imgs) {
+                      const drawTeamCol = function (team, img, cx) {
+                        ctx.fillStyle = "rgba(15, 23, 42, 0.7)";
+                        ctx.beginPath();
+                        ctx.arc(cx, 415, 86, 0, Math.PI * 2);
+                        ctx.fill();
+                        if (img) {
+                          ctx.drawImage(img, cx - 64, 351, 128, 128);
+                        } else {
+                          ctx.font = "84px sans-serif";
+                          ctx.textAlign = "center";
+                          ctx.fillText(team.badge || "⚽", cx, 444);
+                        }
+                        drawWrappedName(team.name, cx, 545);
+                      };
+
+                      drawTeamCol(tA, imgs[0], 225);
+                      drawTeamCol(tB, imgs[1], W - 225);
+
+                      // Marcador o VS central
+                      ctx.fillStyle = isPlayed ? "#fbbf24" : "#34d399";
+                      ctx.beginPath();
+                      ctx.roundRect(W / 2 - 86, 378, 172, 76, 22);
+                      ctx.fill();
+                      ctx.fillStyle = "#06111d";
+                      ctx.font = isPlayed ? "900 42px sans-serif" : "900 34px sans-serif";
+                      ctx.textAlign = "center";
+                      ctx.fillText(scoreText, W / 2, 430);
+
+                      if (penText) {
+                        ctx.fillStyle = "#fde68a";
+                        ctx.font = "800 20px sans-serif";
+                        ctx.fillText(penText, W / 2, 482);
+                      }
+
+                      // Caja inferior de detalles
+                      ctx.fillStyle = "rgba(7, 11, 20, 0.85)";
+                      ctx.strokeStyle = "rgba(255, 255, 255, 0.14)";
+                      ctx.beginPath();
+                      ctx.roundRect(64, 735, W - 128, 255, 30);
+                      ctx.fill();
+                      ctx.stroke();
+
+                      ctx.fillStyle = "#e2e8f0";
+                      ctx.font = "700 26px sans-serif";
+                      ctx.fillText("📅  " + whenText, W / 2, 800);
+
+                      ctx.fillStyle = "#34d399";
+                      ctx.font = "800 25px sans-serif";
+                      ctx.fillText("🏟️  " + courtText + " • " + BRAND.code, W / 2, 855);
+
+                      ctx.strokeStyle = "rgba(255, 255, 255, 0.12)";
+                      ctx.beginPath();
+                      ctx.moveTo(110, 888);
+                      ctx.lineTo(W - 110, 888);
+                      ctx.stroke();
+
+                      ctx.fillStyle = "#fcd34d";
+                      ctx.font = "800 25px sans-serif";
+                      ctx.fillText("📋  Vocal: " + vocalText, W / 2, 942);
+
+                      // Pie comercial
+                      ctx.fillStyle = "rgba(148, 163, 184, 0.85)";
+                      ctx.font = "700 19px sans-serif";
+                      ctx.fillText(BRAND.title + " • Portal Oficial", W / 2, 1044);
+
+                      canvas.toBlob(function (blob) { resolve(blob); }, "image/png");
+                    });
+                  } catch (err) {
+                    resolve(null);
+                  }
+                });
+              };
+
+              const copyShareTextFallback = function (txt) {
+                try {
+                  if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(txt).catch(function () {});
+                  } else {
+                    const ta = document.createElement("textarea");
+                    ta.value = txt;
+                    ta.style.position = "fixed";
+                    ta.style.opacity = "0";
+                    document.body.appendChild(ta);
+                    ta.select();
+                    document.execCommand("copy");
+                    document.body.removeChild(ta);
+                  }
+                } catch (e) {}
+              };
+
+              const handleShareNativeOrImage = function () {
+                const txt = buildShareText();
+                copyShareTextFallback(txt);
+                renderFlyerPngBlob().then(function (blob) {
+                  if (blob && navigator.share) {
+                    const file = new File([blob], "flyer-partido.png", { type: "image/png" });
+                    const shareData = { title: BRAND.title + " • " + tA.name + " vs " + tB.name, text: txt };
+                    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                      shareData.files = [file];
+                    }
+                    navigator.share(shareData).then(function () {
+                      showMsg("✅ Flyer compartido con éxito");
+                      setFlyerMatch(null);
+                    }).catch(function (err) {
+                      if (err && err.name === "AbortError") return;
+                      const waUrl = "https://api.whatsapp.com/send?text=" + encodeURIComponent(txt);
+                      window.location.href = waUrl;
+                      showMsg("📲 Abriendo WhatsApp con el resumen copiado");
+                    });
+                    return;
+                  }
+                  if (navigator.share) {
+                    navigator.share({ title: BRAND.title, text: txt }).then(function () {
+                      showMsg("✅ Flyer compartido con éxito");
+                      setFlyerMatch(null);
+                    }).catch(function () {});
+                    return;
+                  }
+                  // Fallback en escritorio o WebView sin navigator.share
+                  const waUrl = "https://api.whatsapp.com/send?text=" + encodeURIComponent(txt);
+                  const opened = window.open(waUrl, "_blank", "noopener,noreferrer");
+                  if (!opened) window.location.href = waUrl;
+                  showMsg("📲 Texto copiado y listo para pegar en WhatsApp");
+                });
+              };
+
+              const handleShareWhatsAppDirect = function () {
+                const txt = buildShareText();
+                copyShareTextFallback(txt);
+                const waUrl = "https://api.whatsapp.com/send?text=" + encodeURIComponent(txt);
+                const opened = window.open(waUrl, "_blank", "noopener,noreferrer");
+                if (!opened) window.location.href = waUrl;
+                showMsg("📲 Abriendo WhatsApp (texto también copiado al portapapeles)");
+              };
+
+              const handleDownloadFlyerPng = function () {
+                renderFlyerPngBlob().then(function (blob) {
+                  if (!blob) {
+                    showMsg("⚠️ No se pudo generar la imagen del flyer");
+                    return;
+                  }
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement("a");
+                  a.href = url;
+                  a.download = "Flyer_" + tA.name.replace(/[^a-zA-Z0-9]/g, "_") + "_vs_" + tB.name.replace(/[^a-zA-Z0-9]/g, "_") + ".png";
+                  document.body.appendChild(a);
+                  a.click();
+                  document.body.removeChild(a);
+                  setTimeout(function () { URL.revokeObjectURL(url); }, 3000);
+                  showMsg("🖼️ Imagen del flyer descargada en tu dispositivo");
+                });
+              };
+
+              return h("div", { className: "fixed inset-0 bg-black/75 z-50 flex items-center justify-center p-4" },
+                h("div", { className: "bg-gradient-to-br from-slate-950 via-emerald-950 to-slate-900 w-full max-w-sm rounded-3xl p-5 shadow-2xl text-white space-y-3.5 border border-emerald-500/40 relative max-h-[92vh] overflow-y-auto" },
+                  h("div", { className: "flex justify-between items-center" },
+                    h("span", { className: "bg-emerald-500 text-slate-950 text-[10px] font-black px-3 py-1 rounded-full uppercase" }, BRAND.code + " • ", flyerMatch.round),
+                    h("button", { onClick: function () { setFlyerMatch(null); }, className: "text-slate-400 hover:text-white font-black text-lg px-1" }, "✕")
                   ),
-                  h("div", { className: "w-1/5" },
-                    h("span", { className: "text-xs font-black bg-emerald-400 text-slate-950 px-2 py-1 rounded-xl shadow" }, "VS")
+                  h("div", { className: "text-center space-y-0.5" },
+                    h("div", { className: "text-xs text-emerald-300 font-extrabold uppercase tracking-widest" }, BRAND.title),
+                    h("h3", { className: "text-lg font-black tracking-wide" }, isPlayed ? "RESULTADO OFICIAL" : "GRAN ENCUENTRO")
                   ),
-                  h("div", { className: "w-2/5 flex flex-col items-center gap-1.5" },
-                    getTeam(flyerMatch.t2).logoUrl ? h("img", { src: getTeam(flyerMatch.t2).logoUrl, className: "w-12 h-12 object-contain", alt: "" }) : h("span", { className: "text-3xl" }, getTeam(flyerMatch.t2).badge),
-                    h("span", { className: "text-[11px] font-black leading-tight" }, getTeam(flyerMatch.t2).name)
+                  h("div", { className: "bg-white/10 backdrop-blur rounded-2xl p-4 border border-white/15 flex justify-between items-center text-center" },
+                    h("div", { className: "w-2/5 flex flex-col items-center gap-1.5" },
+                      tA.logoUrl ? h("img", { src: tA.logoUrl, className: "w-12 h-12 object-contain", alt: "" }) : h("span", { className: "text-3xl" }, tA.badge),
+                      h("span", { className: "text-[11px] font-black leading-tight" }, tA.name)
+                    ),
+                    h("div", { className: "w-1/5 flex flex-col items-center" },
+                      h("span", { className: (isPlayed ? "bg-amber-400 text-slate-950 text-sm" : "bg-emerald-400 text-slate-950 text-xs") + " font-black px-2.5 py-1 rounded-xl shadow whitespace-nowrap" }, scoreText),
+                      penText && h("span", { className: "text-[9px] font-black text-amber-300 mt-1" }, penText)
+                    ),
+                    h("div", { className: "w-2/5 flex flex-col items-center gap-1.5" },
+                      tB.logoUrl ? h("img", { src: tB.logoUrl, className: "w-12 h-12 object-contain", alt: "" }) : h("span", { className: "text-3xl" }, tB.badge),
+                      h("span", { className: "text-[11px] font-black leading-tight" }, tB.name)
+                    )
+                  ),
+                  h("div", { className: "bg-slate-900/80 p-3 rounded-2xl text-center border border-white/10 space-y-1" },
+                    h("div", { className: "text-[11px] font-bold text-slate-300" }, "📅 ", whenText),
+                    h("div", { className: "text-[11px] font-bold text-emerald-400" }, "🏟️ ", courtText, " • ", BRAND.code),
+                    h("div", { className: "text-[11px] font-bold text-amber-300 pt-1 border-t border-white/10" }, "📋 Vocal: ", vocalText)
+                  ),
+                  h("div", { className: "space-y-2 pt-1" },
+                    h("button", {
+                      type: "button",
+                      onClick: handleShareNativeOrImage,
+                      className: "w-full bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black py-3.5 rounded-2xl text-xs shadow-lg transition flex items-center justify-center gap-2"
+                    }, "📤 COMPARTIR IMAGEN DEL FLYER"),
+                    h("div", { className: "grid grid-cols-2 gap-2" },
+                      h("button", {
+                        type: "button",
+                        onClick: handleShareWhatsAppDirect,
+                        className: "bg-teal-600 hover:bg-teal-500 text-white font-black py-2.5 px-2 rounded-xl text-[11px] shadow transition"
+                      }, "💬 WhatsApp Texto"),
+                      h("button", {
+                        type: "button",
+                        onClick: handleDownloadFlyerPng,
+                        className: "bg-white/15 hover:bg-white/25 text-white font-black py-2.5 px-2 rounded-xl text-[11px] border border-white/20 transition"
+                      }, "🖼️ Guardar PNG")
+                    ),
+                    h("button", {
+                      type: "button",
+                      onClick: function () {
+                        copyShareTextFallback(buildShareText());
+                        showMsg("📋 Resumen del partido copiado al portapapeles");
+                      },
+                      className: "w-full bg-slate-800/90 hover:bg-slate-800 text-slate-300 font-bold py-2 rounded-xl text-[11px] border border-white/10 transition"
+                    }, "📋 Copiar texto del partido")
                   )
-                ),
-                h("div", { className: "bg-slate-900/80 p-3 rounded-2xl text-center border border-white/10 space-y-1" },
-                  h("div", { className: "text-[11px] font-bold text-slate-300" }, "📅 ", flyerMatch.customDateTime || (flyerMatch.round + " • " + flyerMatch.time)),
-                  h("div", { className: "text-[11px] font-bold text-emerald-400" }, "🏟️ Cancha Principal • " + BRAND.code),
-                  h("div", { className: "text-[11px] font-bold text-amber-300 pt-1 border-t border-white/10" }, "📋 Vocal: ", flyerMatch.vocalTeamId ? getTeam(flyerMatch.vocalTeamId).name : "Por asignar")
-                ),
-                h("button", {
-                  onClick: function () {
-                    showMsg("📲 Flyer listo para compartir en WhatsApp");
-                    setFlyerMatch(null);
-                  },
-                  className: "w-full bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black py-3.5 rounded-2xl text-xs shadow-lg transition"
-                }, "COMPARTIR FLYER 📲")
-              )
-            )
+                )
+              );
+            })()
           )
         );
       }
