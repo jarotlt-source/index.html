@@ -2908,57 +2908,106 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
 
               // PESTAÑA 1: TABLA DE POSICIONES
               activeTab === "posiciones" && h("div", { className: "space-y-3" },
-                // Barra de Gestión de Nómina y Logo (Capitanes y Control del Administrador)
-                h("div", { className: "bg-slate-900 text-white p-3 rounded-2xl shadow-sm border border-slate-800 flex flex-col gap-2" },
-                  h("div", { className: "flex justify-between items-center gap-2" },
-                    h("div", { className: "flex items-center gap-2" },
-                      h("span", { className: "text-base" }, captainEditLocked ? "🔒" : "🛡️"),
-                      h("div", null,
-                        h("div", { className: "text-[11px] font-black uppercase tracking-wider text-emerald-400" }, "Gestión de Nómina y Logo"),
-                        h("div", { className: "text-[10px] text-slate-300" },
-                          captainEditLocked
-                            ? "Edición de capitanes cerrada por el Administrador"
-                            : vocaliaAuthCaptain
-                              ? "Capitán activo: " + vocaliaAuthCaptain.teamName
-                              : "Capitanes pueden editar su nómina y logo"
+                // Panel Superior Modernizado: Tarjeta Hero del Torneo + Estado de Capitanes y Podio Líder
+                (function () {
+                  const pctProgress = matches.length > 0 ? Math.round((playedM.length / matches.length) * 100) : 0;
+                  const topLeader = standings[0];
+                  const hasLeader = Boolean(topLeader && playedM.length > 0);
+                  return h("div", { className: "relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#091220] via-[#0c2420] to-[#08151f] text-white p-4 shadow-xl border border-emerald-500/25 space-y-3.5" },
+                    h("div", { className: "pointer-events-none absolute -top-14 -right-14 w-44 h-44 rounded-full bg-emerald-400/15 blur-2xl" }),
+                    h("div", { className: "pointer-events-none absolute -bottom-16 -left-12 w-40 h-40 rounded-full bg-teal-400/10 blur-2xl" }),
+
+                    // Fila 1: Título de Fase, Avance del Torneo y Acción Rápida de Capitán / Admin
+                    h("div", { className: "relative flex items-start justify-between gap-2.5" },
+                      h("div", { className: "space-y-1 min-w-0" },
+                        h("div", { className: "inline-flex items-center gap-1.5 bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 px-2.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-widest" },
+                          h("span", { className: "w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" }),
+                          "1RA FASE · TODOS CONTRA TODOS"
+                        ),
+                        h("h2", { className: "text-base sm:text-lg font-black tracking-tight text-white leading-tight" }, "Clasificación General"),
+                        h("p", { className: "text-[11px] text-slate-300 font-medium" },
+                          "Avance: ", h("b", { className: "text-emerald-300" }, playedM.length + "/" + matches.length), " partidos (" + pctProgress + "%) · ",
+                          h("span", { className: "text-amber-300 font-bold" }, "Top 8 a Cuartos")
+                        )
+                      ),
+                      isSuperAdmin
+                        ? h("button", {
+                            onClick: function () {
+                              const nextState = !captainEditLocked;
+                              setCaptainEditLocked(nextState);
+                              showMsg(nextState ? "🔒 Edición bloqueada para capitanes" : "🔓 Edición abierta para capitanes");
+                            },
+                            className: (captainEditLocked
+                              ? "bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border-rose-400/40"
+                              : "bg-emerald-400 hover:bg-emerald-300 text-slate-950 border-emerald-300") + " border font-black text-[10px] px-3 py-2 rounded-2xl shadow-md shrink-0 transition active:scale-95 flex items-center gap-1.5"
+                          },
+                            h("span", null, captainEditLocked ? "🔒" : "🔓"),
+                            h("span", null, captainEditLocked ? "Nóminas Cerradas" : "Nóminas Abiertas")
+                          )
+                        : vocaliaAuthCaptain
+                          ? h("div", { className: "flex items-center gap-1.5 shrink-0" },
+                              h("button", {
+                                onClick: function () {
+                                  const myTeam = getTeam(vocaliaAuthCaptain.teamId);
+                                  if (myTeam && myTeam.id) handleOpenEditTeam(myTeam);
+                                },
+                                disabled: captainEditLocked || Boolean(getTeam(vocaliaAuthCaptain.teamId).rosterLocked),
+                                className: "bg-emerald-400 hover:bg-emerald-300 disabled:bg-white/10 disabled:text-slate-400 text-slate-950 font-black text-[10px] px-3 py-2 rounded-2xl shadow-md transition active:scale-95"
+                              }, (captainEditLocked || getTeam(vocaliaAuthCaptain.teamId).rosterLocked) ? "🔒 Bloqueado" : "✏️ Mi Equipo"),
+                              h("button", {
+                                onClick: function () { setVocaliaAuthCaptain(null); showMsg("Sesión de capitán cerrada"); },
+                                className: "bg-white/10 hover:bg-white/20 text-slate-200 text-[10px] font-bold px-2.5 py-2 rounded-2xl border border-white/15 transition"
+                              }, "Salir")
+                            )
+                          : h("button", {
+                              onClick: function () { setShowVocaliaLoginModal(true); },
+                              className: "bg-gradient-to-r from-amber-300 to-amber-400 hover:from-amber-200 hover:to-amber-300 text-slate-950 font-black text-[10px] px-3.5 py-2 rounded-2xl shadow-lg shrink-0 transition active:scale-95 flex items-center gap-1.5"
+                            },
+                              h("span", null, "🔑"),
+                              h("span", null, "Soy Capitán")
+                            )
+                    ),
+
+                    // Barra de progreso visual del torneo
+                    h("div", { className: "relative w-full h-1.5 bg-white/10 rounded-full overflow-hidden" },
+                      h("div", {
+                        style: { width: Math.min(100, Math.max(4, pctProgress)) + "%" },
+                        className: "h-full bg-gradient-to-r from-emerald-400 via-teal-300 to-amber-300 rounded-full transition-all duration-500"
+                      })
+                    ),
+
+                    // Fila 2: Tarjetas métricas rápidas (Puntero actual + Estado de gestión de nóminas)
+                    h("div", { className: "relative grid grid-cols-2 gap-2" },
+                      h("div", { className: "bg-white/5 backdrop-blur-sm border border-white/10 rounded-2xl p-2.5 flex items-center gap-2.5 min-w-0" },
+                        hasLeader && topLeader.logoUrl
+                          ? h("img", { src: topLeader.logoUrl, alt: "", className: "w-8 h-8 object-contain rounded-lg bg-white/90 p-0.5 shrink-0" })
+                          : h("div", { className: "w-8 h-8 rounded-xl bg-amber-400/20 border border-amber-300/30 flex items-center justify-center text-base shrink-0" }, hasLeader ? (topLeader.badge || "🥇") : "🏆"),
+                        h("div", { className: "min-w-0" },
+                          h("div", { className: "text-[9px] font-black uppercase tracking-wider text-amber-300" }, "Puntero Actual"),
+                          h("div", { className: "text-[11px] font-black text-white truncate" }, hasLeader ? topLeader.name : "Sin definir"),
+                          h("div", { className: "text-[9px] text-slate-400 font-semibold" }, hasLeader ? (topLeader.pts + " pts · GD " + (topLeader.gd > 0 ? "+" + topLeader.gd : topLeader.gd)) : (teams.length + " clubes inscritos"))
+                        )
+                      ),
+                      h("div", { className: "bg-white/5 backdrop-blur-sm border border-white/10 rounded-2xl p-2.5 flex items-center gap-2.5 min-w-0" },
+                        h("div", { className: "w-8 h-8 rounded-xl " + (captainEditLocked ? "bg-rose-500/20 border-rose-400/30" : "bg-emerald-500/20 border-emerald-400/30") + " border flex items-center justify-center text-base shrink-0" }, captainEditLocked ? "🔒" : "🛡️"),
+                        h("div", { className: "min-w-0" },
+                          h("div", { className: "text-[9px] font-black uppercase tracking-wider " + (captainEditLocked ? "text-rose-300" : "text-emerald-300") }, "Nóminas y Escudos"),
+                          h("div", { className: "text-[11px] font-black text-white truncate" },
+                            vocaliaAuthCaptain ? vocaliaAuthCaptain.teamName : (captainEditLocked ? "Cerradas por Admin" : "Edición Habilitada")
+                          ),
+                          h("div", { className: "text-[9px] text-slate-400 font-semibold truncate" },
+                            vocaliaAuthCaptain ? "Capitán verificado" : "Toca un equipo para ver plantilla"
+                          )
                         )
                       )
-                    ),
-                    isSuperAdmin
-                      ? h("button", {
-                          onClick: function () {
-                            const nextState = !captainEditLocked;
-                            setCaptainEditLocked(nextState);
-                            showMsg(nextState ? "🔒 Edición bloqueada para capitanes" : "🔓 Edición abierta para capitanes");
-                          },
-                          className: (captainEditLocked ? "bg-rose-600 hover:bg-rose-500 text-white" : "bg-emerald-400 hover:bg-emerald-300 text-slate-950") + " font-black text-[10px] px-3 py-1.5 rounded-xl shadow shrink-0 transition"
-                        }, captainEditLocked ? "🔒 Desbloquear Capitanes" : "🔓 Bloquear Capitanes")
-                      : vocaliaAuthCaptain
-                        ? h("div", { className: "flex gap-1.5 shrink-0" },
-                            h("button", {
-                              onClick: function () {
-                                const myTeam = getTeam(vocaliaAuthCaptain.teamId);
-                                if (myTeam && myTeam.id) handleOpenEditTeam(myTeam);
-                              },
-                              disabled: captainEditLocked || Boolean(getTeam(vocaliaAuthCaptain.teamId).rosterLocked),
-                              className: "bg-emerald-400 hover:bg-emerald-300 disabled:bg-slate-700 disabled:text-slate-400 text-slate-950 font-black text-[10px] px-2.5 py-1.5 rounded-xl shadow"
-                            }, (captainEditLocked || getTeam(vocaliaAuthCaptain.teamId).rosterLocked) ? "🔒 Bloqueado" : "✏️ Mi Nómina/Logo"),
-                            h("button", {
-                              onClick: function () { setVocaliaAuthCaptain(null); showMsg("Sesión de capitán cerrada"); },
-                              className: "bg-slate-800 text-slate-300 text-[10px] font-bold px-2 py-1.5 rounded-xl border border-slate-700"
-                            }, "Salir")
-                          )
-                        : h("button", {
-                            onClick: function () { setShowVocaliaLoginModal(true); },
-                            className: "bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-[10px] px-3 py-1.5 rounded-xl shadow shrink-0"
-                          }, "🔑 Soy Capitán")
-                  )
-                ),
+                    )
+                  );
+                })(),
 
                 h("div", { className: "bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden" },
-                  h("div", { className: "bg-slate-800 text-white px-3 py-2.5 text-xs font-black flex justify-between items-center" },
-                    h("span", null, "TABLA DE POSICIONES (1RA FASE)"),
-                    h("span", { className: "text-emerald-300 text-[10px]" }, "Top 8 clasifica")
+                  h("div", { className: "bg-gradient-to-r from-slate-900 via-slate-800 to-emerald-950 text-white px-3.5 py-2.5 text-xs font-black flex justify-between items-center" },
+                    h("span", { className: "tracking-wide flex items-center gap-1.5" }, "📊 POSICIONES GENERALES"),
+                    h("span", { className: "bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-[10px] px-2 py-0.5 rounded-full font-extrabold" }, "✔ Top 8 clasifica")
                   ),
                   h("div", { className: "overflow-x-auto" },
                     h("table", { className: "w-full text-left border-collapse" },
