@@ -1462,30 +1462,18 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
 
         const statMap = useMemo(function () {
           const G = {}, Y = {}, R = {};
-          const tallyItem = function (mObj) {
-            if (!mObj) return;
-            (mObj.matchGoals || []).forEach(function (g) {
-              if (g.teamId === mObj.t1 || g.teamId === mObj.t2) G[g.playerId] = (G[g.playerId] || 0) + 1;
+          matches.forEach(function (m) {
+            (m.matchGoals || []).forEach(function (g) {
+              if (g.teamId === m.t1 || g.teamId === m.t2) G[g.playerId] = (G[g.playerId] || 0) + 1;
             });
-            (mObj.matchCards || []).forEach(function (c) {
-              if (c.teamId !== mObj.t1 && c.teamId !== mObj.t2) return;
+            (m.matchCards || []).forEach(function (c) {
+              if (c.teamId !== m.t1 && c.teamId !== m.t2) return;
               if (c.type === "red") R[c.playerId] = (R[c.playerId] || 0) + 1;
               else Y[c.playerId] = (Y[c.playerId] || 0) + 1;
             });
-          };
-          matches.forEach(tallyItem);
-          [
-            Object.assign({}, qf1, { t1: seed1.id || "", t2: seed8.id || "" }),
-            Object.assign({}, qf2, { t1: seed4.id || "", t2: seed5.id || "" }),
-            Object.assign({}, qf3, { t1: seed2.id || "", t2: seed7.id || "" }),
-            Object.assign({}, qf4, { t1: seed3.id || "", t2: seed6.id || "" }),
-            Object.assign({}, semi1, { t1: qf1W.id || "", t2: qf2W.id || "" }),
-            Object.assign({}, semi2, { t1: qf3W.id || "", t2: qf4W.id || "" }),
-            Object.assign({}, thirdScore, { t1: semi1L.id || "", t2: semi2L.id || "" }),
-            Object.assign({}, finalScore, { t1: semi1W.id || "", t2: semi2W.id || "" })
-          ].forEach(tallyItem);
+          });
           return { G: G, Y: Y, R: R };
-        }, [matches, qf1, qf2, qf3, qf4, semi1, semi2, thirdScore, finalScore, seed1, seed2, seed3, seed4, seed5, seed6, seed7, seed8, qf1W, qf2W, qf3W, qf4W, semi1L, semi2L, semi1W, semi2W]);
+        }, [matches]);
 
         const allPlayers = useMemo(function () {
           const list = [];
@@ -1502,94 +1490,35 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
           return ["Todas", ...unique];
         }, [matches]);
 
-        const getTargetMatchObj = function (matchId) {
-          if (isKoId(matchId)) {
-            const meta = getKoMetaById(matchId);
-            if (!meta) return null;
-            const st = meta.st || {};
-            return Object.assign({}, st, {
-              id: meta.koKey,
-              round: meta.round,
-              t1: meta.t1,
-              t2: meta.t2,
-              score1: st.s1 || 0,
-              score2: st.s2 || 0,
-              status: st.status || ((st.s1 > 0 || st.s2 > 0 || (st.p1 || 0) > 0 || (st.p2 || 0) > 0) ? "Finalizado" : "Por jugar"),
-              matchGoals: Array.isArray(st.matchGoals) ? st.matchGoals : [],
-              matchCards: Array.isArray(st.matchCards) ? st.matchCards : [],
-              lineups: st.lineups || { t1: [], t2: [] },
-              refereeReport: st.refereeReport || "",
-              vocalReport: st.vocalReport || "",
-              vocalTeamId: st.vocalTeamId || "",
-              isSubmitted: Boolean(st.isSubmitted)
-            });
-          }
-          return matches.find(function (x) { return x.id === matchId; }) || null;
-        };
-
-        const mutTargetMatch = function (matchId, updater) {
-          if (isKoId(matchId)) {
-            const meta = getKoMetaById(matchId);
-            const t1Id = meta ? meta.t1 : "";
-            const t2Id = meta ? meta.t2 : "";
-            updateKoState(matchId, function (prev) {
-              const curSt = prev || { s1: 0, s2: 0 };
-              const wrapped = Object.assign({}, curSt, {
-                id: matchId,
-                t1: t1Id,
-                t2: t2Id,
-                score1: curSt.s1 || 0,
-                score2: curSt.s2 || 0,
-                matchGoals: Array.isArray(curSt.matchGoals) ? curSt.matchGoals : [],
-                matchCards: Array.isArray(curSt.matchCards) ? curSt.matchCards : [],
-                lineups: curSt.lineups || { t1: [], t2: [] }
-              });
-              const updated = updater(wrapped);
-              const nextS1 = updated.score1 !== undefined ? updated.score1 : (curSt.s1 || 0);
-              const nextS2 = updated.score2 !== undefined ? updated.score2 : (curSt.s2 || 0);
-              const nextObj = Object.assign({}, curSt, updated, {
-                s1: nextS1,
-                s2: nextS2
-              });
-              delete nextObj.score1;
-              delete nextObj.score2;
-              delete nextObj.t1;
-              delete nextObj.t2;
-              return nextObj;
-            });
-            return;
-          }
-          setMatches(function (prev) {
-            return prev.map(function (m) {
-              if (m.id !== matchId) return m;
-              return updater(m);
-            });
-          });
-        };
-
         const isLockedFor = function (matchId) {
-          const m = getTargetMatchObj(matchId);
+          const m = matches.find(function (x) { return x.id === matchId; });
           if (m && m.isSubmitted && !isSuperAdmin) { showMsg("🔒 Acta cerrada: solo el Super Administrador puede modificarla"); return true; }
           return false;
         };
 
         const updateMatchScore = function (matchId, field, delta) {
-          mutTargetMatch(matchId, function (m) {
-            return Object.assign({}, m, { [field]: Math.max(0, (m[field] || 0) + delta) });
+          setMatches(function (prev) {
+            return prev.map(function (m) {
+              if (m.id !== matchId) return m;
+              return Object.assign({}, m, { [field]: Math.max(0, m[field] + delta) });
+            });
           });
         };
 
         const updateMatchStatus = function (matchId, status) {
           if (isLockedFor(matchId)) return;
-          mutTargetMatch(matchId, function (m) {
-            return Object.assign({}, m, { status: status, noShowTeamId: status === "Por jugar" ? "" : (m.noShowTeamId || "") });
+          setMatches(function (prev) {
+            return prev.map(function (m) {
+              if (m.id !== matchId) return m;
+              return Object.assign({}, m, { status: status, noShowTeamId: status === "Por jugar" ? "" : (m.noShowTeamId || "") });
+            });
           });
           showMsg("Estado cambiado a: " + status);
         };
 
         const applyNoShowWalkover = function (matchId, absentTeamId) {
           if (isLockedFor(matchId)) return;
-          const m0 = getTargetMatchObj(matchId);
+          const m0 = matches.find(function (x) { return x.id === matchId; });
           if (!m0) return;
           const absentTeam = getTeam(absentTeamId);
           const presentTeamId = absentTeamId === m0.t1 ? m0.t2 : m0.t1;
@@ -1597,14 +1526,17 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
           const s1 = absentTeamId === m0.t1 ? 0 : 3;
           const s2 = absentTeamId === m0.t2 ? 0 : 3;
           const obs = "W.O. / No presentación de " + absentTeam.name + ". Gana " + presentTeam.name + " 3 - 0 por reglamento.";
-          mutTargetMatch(matchId, function (m) {
-            return Object.assign({}, m, {
-              score1: s1,
-              score2: s2,
-              status: "Ganado por W.O.",
-              noShowTeamId: absentTeamId,
-              matchGoals: [],
-              vocalReport: m.vocalReport ? (m.vocalReport.indexOf("W.O.") >= 0 ? m.vocalReport : (m.vocalReport + " | " + obs)) : obs
+          setMatches(function (prev) {
+            return prev.map(function (m) {
+              if (m.id !== matchId) return m;
+              return Object.assign({}, m, {
+                score1: s1,
+                score2: s2,
+                status: "Ganado por W.O.",
+                noShowTeamId: absentTeamId,
+                matchGoals: [],
+                vocalReport: m.vocalReport ? (m.vocalReport.indexOf("W.O.") >= 0 ? m.vocalReport : (m.vocalReport + " | " + obs)) : obs
+              });
             });
           });
           showMsg("🚫 No presentación registrada: " + presentTeam.name + " gana 3 - 0");
@@ -1612,12 +1544,15 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
 
         const toggleLineup = function (matchId, teamId, playerId) {
           if (isLockedFor(matchId)) return;
-          mutTargetMatch(matchId, function (m) {
-            const tKey = m.t1 === teamId ? "t1" : "t2";
-            const current = (m.lineups && m.lineups[tKey]) || [];
-            const isStarter = current.includes(playerId);
-            const nextList = isStarter ? current.filter(function (id) { return id !== playerId; }) : [...current, playerId];
-            return Object.assign({}, m, { lineups: Object.assign({}, m.lineups, { [tKey]: nextList }) });
+          setMatches(function (prev) {
+            return prev.map(function (m) {
+              if (m.id !== matchId) return m;
+              const tKey = m.t1 === teamId ? "t1" : "t2";
+              const current = (m.lineups && m.lineups[tKey]) || [];
+              const isStarter = current.includes(playerId);
+              const nextList = isStarter ? current.filter(function (id) { return id !== playerId; }) : [...current, playerId];
+              return Object.assign({}, m, { lineups: Object.assign({}, m.lineups, { [tKey]: nextList }) });
+            });
           });
         };
 
@@ -1675,12 +1610,15 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
             });
           });
           if (statField === "goals") {
-            mutTargetMatch(matchId, function (m) {
-              const field = m.t1 === teamId ? "score1" : "score2";
-              const currentGoals = Array.isArray(m.matchGoals) ? m.matchGoals : [];
-              return Object.assign({}, m, {
-                [field]: Math.max(0, (m[field] || 0) + 1),
-                matchGoals: [...currentGoals, { id: "g_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6), teamId: teamId, playerId: playerId }]
+            setMatches(function (prev) {
+              return prev.map(function (m) {
+                if (m.id !== matchId) return m;
+                const field = m.t1 === teamId ? "score1" : "score2";
+                const currentGoals = Array.isArray(m.matchGoals) ? m.matchGoals : [];
+                return Object.assign({}, m, {
+                  [field]: Math.max(0, m[field] + 1),
+                  matchGoals: [...currentGoals, { id: "g_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6), teamId: teamId, playerId: playerId }]
+                });
               });
             });
             showMsg("⚽ Gol registrado: " + (playerObj ? playerObj.name : ""));
@@ -1695,9 +1633,12 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
               playerNumber: playerObj ? playerObj.number : "",
               type: statField
             };
-            mutTargetMatch(matchId, function (m) {
-              const currentCards = Array.isArray(m.matchCards) ? m.matchCards : [];
-              return Object.assign({}, m, { matchCards: [...currentCards, newCard] });
+            setMatches(function (prev) {
+              return prev.map(function (m) {
+                if (m.id !== matchId) return m;
+                const currentCards = Array.isArray(m.matchCards) ? m.matchCards : [];
+                return Object.assign({}, m, { matchCards: [...currentCards, newCard] });
+              });
             });
             showMsg((statField === "yellow" ? "🟨 Tarjeta Amarilla" : "🟥 Tarjeta Roja") + " para " + (playerObj ? playerObj.name : ""));
           } else {
@@ -1707,13 +1648,16 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
 
         const removePlayerGoal = function (matchId, teamId, playerId) {
           if (isLockedFor(matchId)) return;
-          const m0 = getTargetMatchObj(matchId);
+          const m0 = matches.find(function (m) { return m.id === matchId; });
           const mine = ((m0 && m0.matchGoals) || []).filter(function (g) { return g.playerId === playerId && g.teamId === teamId; });
           if (!mine.length) { showMsg("Este jugador no tiene goles en este partido"); return; }
           const goalId = mine[mine.length - 1].id;
-          mutTargetMatch(matchId, function (m) {
-            const field = m.t1 === teamId ? "score1" : "score2";
-            return Object.assign({}, m, { [field]: Math.max(0, (m[field] || 0) - 1), matchGoals: (m.matchGoals || []).filter(function (g) { return g.id !== goalId; }) });
+          setMatches(function (prev) {
+            return prev.map(function (m) {
+              if (m.id !== matchId) return m;
+              const field = m.t1 === teamId ? "score1" : "score2";
+              return Object.assign({}, m, { [field]: Math.max(0, m[field] - 1), matchGoals: (m.matchGoals || []).filter(function (g) { return g.id !== goalId; }) });
+            });
           });
           setTeams(function (prev) {
             return prev.map(function (t) {
@@ -1726,7 +1670,7 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
 
         const handleChangeMatchCardType = function (matchId, cardId, newType) {
           if (isLockedFor(matchId)) return;
-          const targetMatch = getTargetMatchObj(matchId);
+          const targetMatch = matches.find(function (m) { return m.id === matchId; });
           if (!targetMatch || !Array.isArray(targetMatch.matchCards)) return;
           const cardObj = targetMatch.matchCards.find(function (c) { return c.id === cardId; });
           if (!cardObj || cardObj.type === newType) return;
@@ -1747,11 +1691,14 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
             });
           });
 
-          mutTargetMatch(matchId, function (m) {
-            return Object.assign({}, m, {
-              matchCards: (m.matchCards || []).map(function (c) {
-                return c.id === cardId ? Object.assign({}, c, { type: newType }) : c;
-              })
+          setMatches(function (prev) {
+            return prev.map(function (m) {
+              if (m.id !== matchId) return m;
+              return Object.assign({}, m, {
+                matchCards: (m.matchCards || []).map(function (c) {
+                  return c.id === cardId ? Object.assign({}, c, { type: newType }) : c;
+                })
+              });
             });
           });
           showMsg("✏️ Tarjeta modificada a " + (newType === "yellow" ? "Amarilla 🟨" : "Roja 🟥"));
@@ -1759,7 +1706,7 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
 
         const handleDeleteMatchCard = function (matchId, cardId) {
           if (isLockedFor(matchId)) return;
-          const targetMatch = getTargetMatchObj(matchId);
+          const targetMatch = matches.find(function (m) { return m.id === matchId; });
           if (!targetMatch || !Array.isArray(targetMatch.matchCards)) return;
           const cardObj = targetMatch.matchCards.find(function (c) { return c.id === cardId; });
           if (!cardObj) return;
@@ -1778,28 +1725,34 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
             });
           });
 
-          mutTargetMatch(matchId, function (m) {
-            return Object.assign({}, m, {
-              matchCards: (m.matchCards || []).filter(function (c) { return c.id !== cardId; })
+          setMatches(function (prev) {
+            return prev.map(function (m) {
+              if (m.id !== matchId) return m;
+              return Object.assign({}, m, {
+                matchCards: (m.matchCards || []).filter(function (c) { return c.id !== cardId; })
+              });
             });
           });
           showMsg("🗑️ Tarjeta eliminada del partido");
         };
 
         const removePlayerCard = function (matchId, playerId, type) {
-          const m0 = getTargetMatchObj(matchId);
+          const m0 = matches.find(function (m) { return m.id === matchId; });
           const mine = ((m0 && m0.matchCards) || []).filter(function (c) { return c.playerId === playerId && c.type === type; });
           if (!mine.length) { showMsg("Este jugador no tiene esa tarjeta en este partido"); return; }
           handleDeleteMatchCard(matchId, mine[mine.length - 1].id);
         };
 
         const handleLockAndSubmitVocalia = function (matchId) {
-          mutTargetMatch(matchId, function (m) {
-            return Object.assign({}, m, {
-              isSubmitted: true,
-              status: "Finalizado",
-              refereeReport: refereeReport || m.refereeReport,
-              vocalReport: vocalReport || m.vocalReport
+          setMatches(function (prev) {
+            return prev.map(function (m) {
+              if (m.id !== matchId) return m;
+              return Object.assign({}, m, {
+                isSubmitted: true,
+                status: "Finalizado",
+                refereeReport: refereeReport || m.refereeReport,
+                vocalReport: vocalReport || m.vocalReport
+              });
             });
           });
           setConfirmSubmitMatchId(null);
@@ -1946,40 +1899,6 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
           qf1: setQf1, qf2: setQf2, qf3: setQf3, qf4: setQf4,
           semi1: setSemi1, semi2: setSemi2, final: setFinalScore, third: setThirdScore
         };
-        const KO_ORDER = ["qf1", "qf2", "qf3", "qf4", "semi1", "semi2", "third", "final"];
-        const isKoId = function (id) { return KO_ORDER.indexOf(String(id || "")) >= 0; };
-        const getKoStateById = function (koKey) {
-          if (koKey === "qf1") return qf1;
-          if (koKey === "qf2") return qf2;
-          if (koKey === "qf3") return qf3;
-          if (koKey === "qf4") return qf4;
-          if (koKey === "semi1") return semi1;
-          if (koKey === "semi2") return semi2;
-          if (koKey === "third") return thirdScore;
-          if (koKey === "final") return finalScore;
-          return null;
-        };
-        const getKoMetaById = function (koKey) {
-          const st = getKoStateById(koKey);
-          if (!st) return null;
-          if (koKey === "qf1") return { id: "qf1", koKey: "qf1", round: "Cuartos · LLAVE A (1° vs 8°)", t1: seed1.id || "", t2: seed8.id || "", teamA: seed1, teamB: seed8, st: st, setter: setQf1 };
-          if (koKey === "qf2") return { id: "qf2", koKey: "qf2", round: "Cuartos · LLAVE B (4° vs 5°)", t1: seed4.id || "", t2: seed5.id || "", teamA: seed4, teamB: seed5, st: st, setter: setQf2 };
-          if (koKey === "qf3") return { id: "qf3", koKey: "qf3", round: "Cuartos · LLAVE C (2° vs 7°)", t1: seed2.id || "", t2: seed7.id || "", teamA: seed2, teamB: seed7, st: st, setter: setQf3 };
-          if (koKey === "qf4") return { id: "qf4", koKey: "qf4", round: "Cuartos · LLAVE D (3° vs 6°)", t1: seed3.id || "", t2: seed6.id || "", teamA: seed3, teamB: seed6, st: st, setter: setQf4 };
-          if (koKey === "semi1") return { id: "semi1", koKey: "semi1", round: "SEMIFINAL 1", t1: qf1W.id || "", t2: qf2W.id || "", teamA: qf1W, teamB: qf2W, st: st, setter: setSemi1 };
-          if (koKey === "semi2") return { id: "semi2", koKey: "semi2", round: "SEMIFINAL 2", t1: qf3W.id || "", t2: qf4W.id || "", teamA: qf3W, teamB: qf4W, st: st, setter: setSemi2 };
-          if (koKey === "third") return { id: "third", koKey: "third", round: "3er y 4to Puesto", t1: semi1L.id || "", t2: semi2L.id || "", teamA: semi1L, teamB: semi2L, st: st, setter: setThirdScore };
-          if (koKey === "final") return { id: "final", koKey: "final", round: "GRAN FINAL", t1: semi1W.id || "", t2: semi2W.id || "", teamA: semi1W, teamB: semi2W, st: st, setter: setFinalScore };
-          return null;
-        };
-        const updateKoState = function (koKey, fn) {
-          const setter = knockoutSetters[koKey];
-          if (setter) setter(fn);
-        };
-        const openKoVocalia = function (koKey) {
-          setActiveTab("vocalia");
-          setVocaliaMatchId(koKey);
-        };
         const openKoEdit = function (koKey, label, st) {
           setEditingKnockout({
             koKey: koKey,
@@ -2063,9 +1982,8 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
               semiRow(tB, st, setter, "s2"),
               penStrip(st, setter),
               h("div", { className: "pt-1.5 border-t border-[#c8a055]/25 flex items-center justify-between gap-1 text-[9px]" },
-                h("span", { className: "text-slate-300 truncate" }, "📋 Vocal: ", vocalTeam ? vocalTeam.name : "Por asignar"),
+                h("span", { className: "text-slate-300 truncate" }, "📋 ", vocalTeam ? vocalTeam.name : "Sin vocal"),
                 h("div", { className: "flex gap-1 shrink-0" },
-                  h("button", { onClick: function () { openKoVocalia(koKey); }, className: "bg-teal-600/80 hover:bg-teal-500 text-white font-black px-1.5 py-0.5 rounded" }, "📋 Vocalía"),
                   isSuperAdmin && h("button", { onClick: function () { openKoEdit(koKey, label, st); }, className: "bg-[#c8a055]/20 hover:bg-[#c8a055]/35 text-[#f3d98b] border border-[#c8a055]/50 font-black px-1.5 py-0.5 rounded" }, "✏️"),
                   h("button", { onClick: function () { openKoFlyer(label, tA, tB, st); }, className: "bg-white/10 hover:bg-white/20 text-white font-black px-1.5 py-0.5 rounded" }, "📲")
                 )
@@ -2154,11 +2072,7 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
                       finalVocal ? finalVocal.badge + " " + finalVocal.name : h("span", { className: "text-slate-400 italic font-semibold" }, "Por asignar")
                     )
                   ),
-                  h("div", { className: "flex justify-end gap-1.5 pt-0.5 flex-wrap" },
-                    h("button", {
-                      onClick: function () { openKoVocalia("final"); },
-                      className: "bg-teal-600 hover:bg-teal-500 text-white font-extrabold text-[10px] px-2.5 py-1 rounded-lg shadow"
-                    }, "📋 Vocalía"),
+                  h("div", { className: "flex justify-end gap-2 pt-0.5" },
                     isSuperAdmin && h("button", {
                       onClick: function () { openKoEdit("final", "GRAN FINAL", finalScore); },
                       className: "bg-[#c8a055]/20 hover:bg-[#c8a055]/35 text-[#f3d98b] font-extrabold text-[10px] px-2.5 py-1 rounded-lg border border-[#c8a055]/50"
@@ -2255,11 +2169,7 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
                   thirdVocal ? thirdVocal.badge + " " + thirdVocal.name : h("span", { className: "text-slate-400 italic font-semibold" }, "Por asignar (Editar Info)")
                 )
               ),
-              h("div", { className: "flex justify-end gap-1.5 pt-0.5 flex-wrap" },
-                h("button", {
-                  onClick: function () { openKoVocalia("third"); },
-                  className: "bg-teal-600 hover:bg-teal-500 text-white font-extrabold text-[10px] px-3 py-1.5 rounded-lg shadow"
-                }, "📋 Vocalía"),
+              h("div", { className: "flex justify-end gap-2 pt-0.5" },
                 isSuperAdmin && h("button", {
                   onClick: function () { openKoEdit("third", "3er y 4to Puesto", thirdScore); },
                   className: "bg-[#c8a055]/20 hover:bg-[#c8a055]/35 text-[#f3d98b] font-extrabold text-[10px] px-3 py-1.5 rounded-lg border border-[#c8a055]/50"
@@ -2277,10 +2187,7 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
         const playerById = {};
         allPlayers.forEach(function (p) { playerById[p.id] = p; });
         const appMap = {}, gfMap = {};
-        const allTrackableMatches = matches.concat(
-          KO_ORDER.map(function (k) { return getTargetMatchObj(k); }).filter(Boolean)
-        );
-        allTrackableMatches.forEach(function (m) {
+        matches.forEach(function (m) {
           if (m.status === "Por jugar") return;
           gfMap[m.t1] = (gfMap[m.t1] || 0) + (m.score1 || 0);
           gfMap[m.t2] = (gfMap[m.t2] || 0) + (m.score2 || 0);
@@ -2363,7 +2270,7 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
           const t = auditTeamById[x.teamId];
           return Boolean(t && (t.players || []).some(function (p) { return p.id === x.playerId; }));
         };
-        const auditRows = allTrackableMatches.map(function (m) {
+        const auditRows = matches.map(function (m) {
           const goals = m.matchGoals || [], cards = m.matchCards || [];
           const vg = goals.filter(function (g) { return auditValid(m, g); });
           const vc = cards.filter(function (c) { return auditValid(m, c); });
@@ -2517,7 +2424,7 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
         const toggleTv = function () { document.body.classList.toggle("tno-tv"); };
         const champion = getKnockoutWinner(finalScore, semi1W, semi2W);
 
-        const activeVocaliaMatch = getTargetMatchObj(vocaliaMatchId);
+        const activeVocaliaMatch = matches.find(function (m) { return m.id === vocaliaMatchId; });
         const canEditVocalia = Boolean(
           isSuperAdmin ||
           vocaliaAuthCaptain ||
@@ -3316,8 +3223,7 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
                     time: tie.state.matchTime || "Por definir",
                     t1: tie.teamA.id || "",
                     t2: tie.teamB.id || "",
-                    noShowTeamId: tie.state.noShowTeamId || "",
-                    matchGoals: Array.isArray(tie.state.matchGoals) ? tie.state.matchGoals : []
+                    matchGoals: []
                   };
                   return h("div", { key: tie.koKey, className: "bg-white rounded-2xl p-3 shadow-sm border border-slate-200 space-y-2.5" },
                     renderScoreboard(fakeMatch, tie.teamA, tie.teamB),
@@ -3359,11 +3265,7 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
                         vocalTeam ? vocalTeam.badge + " " + vocalTeam.name : h("span", { className: "text-amber-600 font-semibold italic" }, "Por asignar (Editar Info)")
                       )
                     ),
-                    h("div", { className: "pt-1 flex justify-end gap-2 flex-wrap" },
-                      h("button", {
-                        onClick: function () { openKoVocalia(tie.koKey); },
-                        className: "bg-teal-50 hover:bg-teal-100 text-teal-800 font-extrabold text-[10px] px-3 py-1.5 rounded-lg border border-teal-200"
-                      }, "📋 Vocalía"),
+                    h("div", { className: "pt-1 flex justify-end gap-2" },
                       isSuperAdmin && h("button", {
                         onClick: function () { openKoEdit(tie.koKey, tie.label, tie.state); },
                         className: "bg-amber-50 hover:bg-amber-100 text-amber-800 font-extrabold text-[10px] px-3 py-1.5 rounded-lg border border-amber-200"
@@ -3579,22 +3481,11 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
                     className: "w-full bg-white border border-slate-300 rounded-xl px-4 py-3 text-xs font-bold text-slate-800 outline-none shadow-sm"
                   },
                     h("option", { value: "" }, "-- Selecciona el partido a administrar --"),
-                    h("optgroup", { label: "1ra Fase · Todos vs Todos" },
-                      matches.map(function (m) {
-                        return h("option", { key: m.id, value: m.id },
-                          m.round + " : " + getTeam(m.t1).name + " vs " + getTeam(m.t2).name + (m.isSubmitted ? " (Cerrado)" : "")
-                        );
-                      })
-                    ),
-                    h("optgroup", { label: "2da Fase · Cuartos, Semis, 3er Lugar y Final" },
-                      KO_ORDER.map(function (koKey) {
-                        const km = getTargetMatchObj(koKey);
-                        if (!km) return null;
-                        return h("option", { key: koKey, value: koKey },
-                          km.round + " : " + getTeam(km.t1).name + " vs " + getTeam(km.t2).name + (km.isSubmitted ? " (Cerrado)" : "")
-                        );
-                      })
-                    )
+                    matches.map(function (m) {
+                      return h("option", { key: m.id, value: m.id },
+                        m.round + " : " + getTeam(m.t1).name + " vs " + getTeam(m.t2).name + (m.isSubmitted ? " (Cerrado)" : "")
+                      );
+                    })
                   ),
                   activeVocaliaMatch && h("div", { className: "bg-white rounded-3xl shadow-xl border border-slate-200 overflow-hidden" },
                     h("div", { className: "bg-slate-900 p-4 text-white" },
