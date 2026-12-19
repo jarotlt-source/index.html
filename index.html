@@ -1981,6 +1981,107 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
           }
         };
 
+        const getPenaltyLists = function (mObj) {
+          const ps = (mObj && mObj.penaltyShootout) || {};
+          return {
+            t1: Array.isArray(ps.t1) ? ps.t1 : [],
+            t2: Array.isArray(ps.t2) ? ps.t2 : []
+          };
+        };
+
+        const addPenaltyKick = function (matchId, sideKey, playerId, result) {
+          if (!isKoId(matchId)) return;
+          if (isLockedFor(matchId)) return;
+          const m0 = getTargetMatchObj(matchId);
+          if (!m0) return;
+          const teamId = sideKey === "t1" ? m0.t1 : m0.t2;
+          const teamObj = getTeam(teamId);
+          const playerObj = (teamObj.players || []).find(function (p) { return p.id === playerId; });
+          if (!playerObj) return;
+          updateKoState(matchId, function (prev) {
+            const curSt = prev || { s1: 0, s2: 0 };
+            const ps = curSt.penaltyShootout || { t1: [], t2: [] };
+            const list = Array.isArray(ps[sideKey]) ? ps[sideKey].slice() : [];
+            list.push({
+              id: "pk_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+              playerId: playerObj.id,
+              playerName: playerObj.name,
+              playerNumber: playerObj.number,
+              result: result === "goal" ? "goal" : "miss"
+            });
+            const nextPs = Object.assign({}, ps, { [sideKey]: list });
+            const p1Count = (nextPs.t1 || []).filter(function (k) { return k.result === "goal"; }).length;
+            const p2Count = (nextPs.t2 || []).filter(function (k) { return k.result === "goal"; }).length;
+            return Object.assign({}, curSt, {
+              penaltyShootout: nextPs,
+              p1: p1Count,
+              p2: p2Count
+            });
+          });
+          showMsg((result === "goal" ? "✅ Penal anotado: " : "❌ Penal fallado: ") + playerObj.name);
+        };
+
+        const togglePenaltyKickResult = function (matchId, sideKey, kickId) {
+          if (!isKoId(matchId)) return;
+          if (isLockedFor(matchId)) return;
+          updateKoState(matchId, function (prev) {
+            const curSt = prev || { s1: 0, s2: 0 };
+            const ps = curSt.penaltyShootout || { t1: [], t2: [] };
+            const list = (Array.isArray(ps[sideKey]) ? ps[sideKey] : []).map(function (k) {
+              if (k.id !== kickId) return k;
+              return Object.assign({}, k, { result: k.result === "goal" ? "miss" : "goal" });
+            });
+            const nextPs = Object.assign({}, ps, { [sideKey]: list });
+            const p1Count = (nextPs.t1 || []).filter(function (k) { return k.result === "goal"; }).length;
+            const p2Count = (nextPs.t2 || []).filter(function (k) { return k.result === "goal"; }).length;
+            return Object.assign({}, curSt, {
+              penaltyShootout: nextPs,
+              p1: p1Count,
+              p2: p2Count
+            });
+          });
+        };
+
+        const removePenaltyKick = function (matchId, sideKey, kickId) {
+          if (!isKoId(matchId)) return;
+          if (isLockedFor(matchId)) return;
+          updateKoState(matchId, function (prev) {
+            const curSt = prev || { s1: 0, s2: 0 };
+            const ps = curSt.penaltyShootout || { t1: [], t2: [] };
+            const list = (Array.isArray(ps[sideKey]) ? ps[sideKey] : []).filter(function (k) { return k.id !== kickId; });
+            const nextPs = Object.assign({}, ps, { [sideKey]: list });
+            const p1Count = (nextPs.t1 || []).filter(function (k) { return k.result === "goal"; }).length;
+            const p2Count = (nextPs.t2 || []).filter(function (k) { return k.result === "goal"; }).length;
+            return Object.assign({}, curSt, {
+              penaltyShootout: nextPs,
+              p1: p1Count,
+              p2: p2Count
+            });
+          });
+          showMsg("🗑️ Cobro de penal eliminado");
+        };
+
+        const renderPenaltyBadgeIcon = function (result, size) {
+          const sz = size || 22;
+          if (result === "goal") {
+            return h("span", {
+              title: "Anotado",
+              style: { width: sz + "px", height: sz + "px", backgroundColor: "#16a34a" },
+              className: "inline-flex items-center justify-center rounded-full text-white font-black shadow-sm shrink-0"
+            }, h("svg", { width: Math.round(sz * 0.62), height: Math.round(sz * 0.62), viewBox: "0 0 24 24", fill: "none", stroke: "#ffffff", strokeWidth: 4, strokeLinecap: "round", strokeLinejoin: "round" },
+              h("polyline", { points: "20 6 9 17 4 12" })
+            ));
+          }
+          return h("span", {
+            title: "Fallado",
+            style: { width: sz + "px", height: sz + "px", backgroundColor: "#dc2626" },
+            className: "inline-flex items-center justify-center rounded-full text-white font-black shadow-sm shrink-0"
+          }, h("svg", { width: Math.round(sz * 0.56), height: Math.round(sz * 0.56), viewBox: "0 0 24 24", fill: "none", stroke: "#ffffff", strokeWidth: 4, strokeLinecap: "round", strokeLinejoin: "round" },
+            h("line", { x1: 18, y1: 6, x2: 6, y2: 18 }),
+            h("line", { x1: 6, y1: 6, x2: 18, y2: 18 })
+          ));
+        };
+
         const openKoEdit = function (koKey, label, st) {
           setEditingKnockout({
             koKey: koKey,
@@ -1993,13 +2094,29 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
           });
         };
         const openKoFlyer = function (label, tA, tB, st) {
+          const curSt = st || {};
+          const computedStatus = curSt.status || ((curSt.s1 > 0 || curSt.s2 > 0 || (curSt.p1 || 0) > 0 || (curSt.p2 || 0) > 0) ? "Finalizado" : "Por jugar");
           setFlyerMatch({
             round: label,
             t1: tA.id || "",
             t2: tB.id || "",
-            customDateTime: st.customDateTime || "",
-            time: st.matchTime || "Por definir",
-            vocalTeamId: st.vocalTeamId || ""
+            score1: curSt.s1 || 0,
+            score2: curSt.s2 || 0,
+            s1: curSt.s1 || 0,
+            s2: curSt.s2 || 0,
+            p1: curSt.p1 || 0,
+            p2: curSt.p2 || 0,
+            status: computedStatus,
+            matchGoals: Array.isArray(curSt.matchGoals) ? curSt.matchGoals : [],
+            matchCards: Array.isArray(curSt.matchCards) ? curSt.matchCards : [],
+            penaltyShootout: curSt.penaltyShootout || { t1: [], t2: [] },
+            noShowTeamId: curSt.noShowTeamId || "",
+            customDateTime: curSt.customDateTime || "",
+            matchDate: curSt.matchDate || "",
+            matchTime: curSt.matchTime || "",
+            time: curSt.matchTime || "Por definir",
+            court: curSt.court || "Cancha Principal",
+            vocalTeamId: curSt.vocalTeamId || ""
           });
         };
         const formatKoWhen = function (st) {
@@ -3744,6 +3861,110 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
                         })
                       ),
 
+                      // TANDA DE PENALES (SOLO EN 2DA FASE, SEMIFINALES, 3ER LUGAR Y FINAL)
+                      isKoId(activeVocaliaMatch.id) && (function () {
+                        const penLists = getPenaltyLists(activeVocaliaMatch);
+                        const isPenEditable = canEditVocalia && (!activeVocaliaMatch.isSubmitted || isSuperAdmin);
+                        const p1Goals = (penLists.t1 || []).filter(function (k) { return k.result === "goal"; }).length;
+                        const p2Goals = (penLists.t2 || []).filter(function (k) { return k.result === "goal"; }).length;
+                        const penSides = [
+                          { sideKey: "t1", teamId: activeVocaliaMatch.t1, team: getTeam(activeVocaliaMatch.t1), list: penLists.t1, totalG: p1Goals },
+                          { sideKey: "t2", teamId: activeVocaliaMatch.t2, team: getTeam(activeVocaliaMatch.t2), list: penLists.t2, totalG: p2Goals }
+                        ];
+                        return h("div", { className: "bg-emerald-950 text-white p-3 rounded-2xl border border-emerald-500/40 space-y-3 shadow-md" },
+                          h("div", { className: "flex justify-between items-center gap-2 border-b border-emerald-500/30 pb-2" },
+                            h("div", null,
+                              h("div", { className: "text-[11px] font-black uppercase tracking-wider text-emerald-300" }, "⚽ Tanda de Penales (Vocalía)"),
+                              h("div", { className: "text-[9px] text-emerald-100/80 font-semibold" }, "Agrega a los cobradores y marca ✓ (Anotó) o ✗ (Falló)")
+                            ),
+                            h("div", { className: "bg-white text-emerald-950 font-black text-xs px-3 py-1 rounded-xl shadow shrink-0" },
+                              "PEN: " + p1Goals + " - " + p2Goals
+                            )
+                          ),
+                          h("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-2.5" },
+                            penSides.map(function (psObj) {
+                              const playersList = psObj.team.players || [];
+                              const selId = vocSearch["pk_sel_" + psObj.sideKey] || (playersList[0] ? playersList[0].id : "");
+                              return h("div", { key: psObj.sideKey, className: "bg-emerald-900/60 border border-emerald-400/25 rounded-xl p-2.5 space-y-2" },
+                                h("div", { className: "flex justify-between items-center text-[10px] font-black text-emerald-200 border-b border-emerald-500/25 pb-1" },
+                                  h("span", { className: "truncate" }, psObj.team.name),
+                                  h("span", { className: "bg-emerald-400 text-slate-950 px-1.5 py-0.5 rounded font-black shrink-0" }, psObj.totalG + "/" + psObj.list.length)
+                                ),
+                                isPenEditable && h("div", { className: "space-y-1.5" },
+                                  h("select", {
+                                    value: selId,
+                                    onChange: function (e) {
+                                      const val = e.target.value;
+                                      setVocSearch(function (prev) { return Object.assign({}, prev, { ["pk_sel_" + psObj.sideKey]: val }); });
+                                    },
+                                    className: "w-full bg-white text-slate-900 border border-emerald-300 rounded-lg px-2 py-1.5 text-[10px] font-bold outline-none"
+                                  },
+                                    playersList.length === 0
+                                      ? h("option", { value: "" }, "Sin jugadores registrados")
+                                      : playersList.map(function (pl) {
+                                          return h("option", { key: pl.id, value: pl.id }, "#" + pl.number + " " + pl.name);
+                                        })
+                                  ),
+                                  h("div", { className: "grid grid-cols-2 gap-1.5" },
+                                    h("button", {
+                                      type: "button",
+                                      disabled: !selId,
+                                      onClick: function () { addPenaltyKick(activeVocaliaMatch.id, psObj.sideKey, selId, "goal"); },
+                                      className: "bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-white font-black text-[10px] py-1.5 rounded-lg flex items-center justify-center gap-1 shadow transition active:scale-95"
+                                    }, renderPenaltyBadgeIcon("goal", 16), "Anotó"),
+                                    h("button", {
+                                      type: "button",
+                                      disabled: !selId,
+                                      onClick: function () { addPenaltyKick(activeVocaliaMatch.id, psObj.sideKey, selId, "miss"); },
+                                      className: "bg-rose-600 hover:bg-rose-500 disabled:opacity-40 text-white font-black text-[10px] py-1.5 rounded-lg flex items-center justify-center gap-1 shadow transition active:scale-95"
+                                    }, renderPenaltyBadgeIcon("miss", 16), "Falló")
+                                  )
+                                ),
+                                psObj.list.length === 0
+                                  ? h("div", { className: "text-[10px] text-emerald-200/70 italic text-center py-1.5" }, "Sin cobros registrados")
+                                  : h("div", { className: "space-y-1 max-h-44 overflow-y-auto" },
+                                      psObj.list.map(function (k, kIdx) {
+                                        return h("div", { key: k.id || kIdx, className: "bg-black/25 rounded-lg px-2 py-1.5 flex items-center justify-between gap-1.5 text-[10px]" },
+                                          h("div", { className: "flex items-center gap-1.5 min-w-0 flex-1" },
+                                            h("span", { className: "text-emerald-300 font-black shrink-0" }, "#" + (k.playerNumber !== undefined ? k.playerNumber : (kIdx + 1))),
+                                            h("span", { className: "font-bold text-white truncate" }, k.playerName)
+                                          ),
+                                          h("div", { className: "flex items-center gap-1 shrink-0" },
+                                            h("button", {
+                                              type: "button",
+                                              disabled: !isPenEditable,
+                                              title: isPenEditable ? "Clic para cambiar entre Anotado y Fallado" : (k.result === "goal" ? "Anotado" : "Fallado"),
+                                              onClick: function () { togglePenaltyKickResult(activeVocaliaMatch.id, psObj.sideKey, k.id); },
+                                              className: "disabled:cursor-default transition active:scale-90"
+                                            }, renderPenaltyBadgeIcon(k.result, 20)),
+                                            isPenEditable && h("button", {
+                                              type: "button",
+                                              title: "Quitar cobro",
+                                              onClick: function () { removePenaltyKick(activeVocaliaMatch.id, psObj.sideKey, k.id); },
+                                              className: "text-rose-300 hover:text-white font-black text-[10px] px-1"
+                                            }, "✕")
+                                          )
+                                        );
+                                      })
+                                    ),
+                                psObj.list.length > 0 && h("div", { className: "flex items-center justify-between pt-1 border-t border-emerald-500/20" },
+                                  h("span", { className: "text-[9px] font-black text-emerald-200 uppercase" }, "Anotados: " + psObj.totalG + "/" + psObj.list.length),
+                                  h("div", { className: "flex gap-1 flex-wrap justify-end" },
+                                    psObj.list.map(function (k, di) {
+                                      return h("span", {
+                                        key: "dot_" + (k.id || di),
+                                        style: { backgroundColor: k.result === "goal" ? "#22c55e" : "#ef4444" },
+                                        className: "w-2.5 h-2.5 rounded-full inline-block"
+                                      });
+                                    })
+                                  )
+                                )
+                              );
+                            })
+                          )
+                        );
+                      })(),
+
                       // LISTADO DIFERENCIADOR DE TARJETAS AMARILLAS Y ROJAS DEL PARTIDO (CON OPCIÓN DE EDITAR/ELIMINAR ANTES DE GUARDAR)
                       h("div", { className: "bg-amber-50/70 p-3 rounded-xl border border-amber-200 space-y-2.5" },
                         h("div", { className: "flex justify-between items-center" },
@@ -3841,6 +4062,11 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
                             )
                         : h("div", { className: "bg-slate-100 text-slate-600 text-[11px] font-bold py-3 px-2 text-center rounded-2xl border border-slate-200 space-y-2" },
                             h("div", null, activeVocaliaMatch.isSubmitted ? "✅ Partido Subido (Guardado Definitivo)" : "⚠️ Modo lectura: Ingresa como Capitán para modificar esta vocalía."),
+                            (activeVocaliaMatch.isSubmitted || activeVocaliaMatch.status === "Finalizado") && h("button", {
+                              type: "button",
+                              onClick: function () { setFlyerMatch(activeVocaliaMatch); },
+                              className: "bg-emerald-600 hover:bg-emerald-700 text-white font-black text-[10px] px-4 py-2 rounded-xl shadow"
+                            }, "📲 Ver Flyer de Resultado"),
                             !activeVocaliaMatch.isSubmitted && !canEditVocalia && h("button", {
                               type: "button",
                               onClick: function () { setShowVocaliaLoginModal(true); },
@@ -4413,17 +4639,53 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
               )
             ),
 
-            // MODAL 5: FLYER COMPARTIBLE (IMAGEN PNG + COMPARTIR NATIVO / WHATSAPP / DESCARGA)
+            // MODAL 5: FLYER COMPARTIBLE (ESTILO MARCADOR VERDE PROFESIONAL PARA PARTIDO CULMINADO + PENALES ✓/✗)
             flyerMatch && (function () {
               const tA = getTeam(flyerMatch.t1);
               const tB = getTeam(flyerMatch.t2);
               const isPlayed = flyerMatch.status && flyerMatch.status !== "Por jugar";
+              const isFinished = flyerMatch.status === "Finalizado" || flyerMatch.status === "Ganado por W.O." || Boolean(flyerMatch.isSubmitted);
               const isWoFlyer = Boolean(flyerMatch.noShowTeamId || flyerMatch.status === "Ganado por W.O.");
-              const scoreText = isPlayed ? ((flyerMatch.score1 || 0) + " - " + (flyerMatch.score2 || 0)) : "VS";
+              const s1Val = flyerMatch.score1 !== undefined ? flyerMatch.score1 : (flyerMatch.s1 || 0);
+              const s2Val = flyerMatch.score2 !== undefined ? flyerMatch.score2 : (flyerMatch.s2 || 0);
+              const scoreText = isPlayed ? (s1Val + " - " + s2Val) : "VS";
               const woNoteFlyer = isWoFlyer ? ("W.O. • No se presentó " + (flyerMatch.noShowTeamId ? getTeam(flyerMatch.noShowTeamId).name : "rival")) : "";
-              const penText = (flyerMatch.status && flyerMatch.s1 !== undefined && flyerMatch.s1 === flyerMatch.s2 && ((flyerMatch.p1 || 0) > 0 || (flyerMatch.p2 || 0) > 0))
-                ? ("(" + (flyerMatch.p1 || 0) + " - " + (flyerMatch.p2 || 0) + " pen)")
-                : "";
+
+              const psRaw = flyerMatch.penaltyShootout || { t1: [], t2: [] };
+              const penT1 = Array.isArray(psRaw.t1) ? psRaw.t1 : [];
+              const penT2 = Array.isArray(psRaw.t2) ? psRaw.t2 : [];
+              const hasPenList = penT1.length > 0 || penT2.length > 0;
+              const p1Val = hasPenList ? penT1.filter(function (k) { return k.result === "goal"; }).length : (flyerMatch.p1 || 0);
+              const p2Val = hasPenList ? penT2.filter(function (k) { return k.result === "goal"; }).length : (flyerMatch.p2 || 0);
+              const hasPens = hasPenList || (s1Val === s2Val && (p1Val > 0 || p2Val > 0));
+              const penText = hasPens ? ("(" + p1Val + " - " + p2Val + " pen)") : "";
+
+              // Group goals by player per team
+              const buildGoalLines = function (teamId) {
+                const cnt = {};
+                const order = [];
+                (flyerMatch.matchGoals || []).forEach(function (g) {
+                  if (g.teamId !== teamId) return;
+                  if (!cnt[g.playerId]) { cnt[g.playerId] = 0; order.push(g.playerId); }
+                  cnt[g.playerId] += 1;
+                });
+                return order.map(function (pid) {
+                  const pObj = playerById[pid];
+                  return (pObj ? pObj.name : "Jugador") + (cnt[pid] > 1 ? " ×" + cnt[pid] : "");
+                });
+              };
+              const goalsA = buildGoalLines(flyerMatch.t1);
+              const goalsB = buildGoalLines(flyerMatch.t2);
+
+              // Cards per team
+              const buildCardLines = function (teamId) {
+                return (flyerMatch.matchCards || []).filter(function (c) { return c.teamId === teamId; }).map(function (c) {
+                  return { name: c.playerName || "Jugador", type: c.type === "red" ? "red" : "yellow" };
+                });
+              };
+              const cardsA = buildCardLines(flyerMatch.t1);
+              const cardsB = buildCardLines(flyerMatch.t2);
+
               const whenText = flyerMatch.customDateTime || (flyerMatch.matchDate ? (flyerMatch.matchDate + (flyerMatch.matchTime ? " • " + flyerMatch.matchTime : "")) : (flyerMatch.round + " • " + (flyerMatch.time || "Por definir")));
               const courtText = flyerMatch.court || "Cancha Principal";
               const vocalText = flyerMatch.vocalTeamId ? getTeam(flyerMatch.vocalTeamId).name : "Por asignar";
@@ -4441,163 +4703,225 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
               const renderFlyerPngBlob = function () {
                 return new Promise(function (resolve) {
                   try {
-                    const W = 900, H = 1120;
+                    const maxPenRows = Math.max(penT1.length, penT2.length);
+                    const extraH = isPlayed ? (120 + (hasPenList ? (90 + maxPenRows * 34) : 0)) : 0;
+                    const W = 980, H = 820 + extraH;
                     const canvas = document.createElement("canvas");
                     canvas.width = W;
                     canvas.height = H;
                     const ctx = canvas.getContext("2d");
 
-                    // Fondo degradado deportivo oscuro
-                    const bg = ctx.createLinearGradient(0, 0, W, H);
-                    bg.addColorStop(0, "#050912");
-                    bg.addColorStop(0.5, "#063729");
-                    bg.addColorStop(1, "#070d19");
+                    // Fondo verde deportivo estilo marcador (imagen 2)
+                    const bg = ctx.createRadialGradient(W / 2, H * 0.35, 80, W / 2, H * 0.45, W * 0.8);
+                    bg.addColorStop(0, "#15803d");
+                    bg.addColorStop(0.55, "#0d6530");
+                    bg.addColorStop(1, "#053f1f");
                     ctx.fillStyle = bg;
                     ctx.fillRect(0, 0, W, H);
 
-                    // Resplandor superior
-                    const glow = ctx.createRadialGradient(W / 2, 220, 40, W / 2, 220, 460);
-                    glow.addColorStop(0, "rgba(16, 185, 129, 0.25)");
-                    glow.addColorStop(1, "rgba(16, 185, 129, 0)");
-                    ctx.fillStyle = glow;
-                    ctx.fillRect(0, 0, W, H);
-
-                    // Marco exterior
-                    ctx.strokeStyle = "rgba(52, 211, 153, 0.45)";
-                    ctx.lineWidth = 4;
+                    // Banderín blanco superior
+                    ctx.fillStyle = "#ffffff";
                     ctx.beginPath();
-                    ctx.roundRect(32, 32, W - 64, H - 64, 42);
-                    ctx.stroke();
-
-                    // Pastilla superior de torneo / jornada
-                    ctx.fillStyle = "#10b981";
-                    ctx.beginPath();
-                    ctx.roundRect(W / 2 - 220, 74, 440, 46, 23);
+                    ctx.moveTo(W / 2 - 220, 32);
+                    ctx.lineTo(W / 2 + 220, 32);
+                    ctx.lineTo(W / 2 + 220, 118);
+                    ctx.lineTo(W / 2, 160);
+                    ctx.lineTo(W / 2 - 220, 118);
+                    ctx.closePath();
                     ctx.fill();
-                    ctx.fillStyle = "#022c22";
-                    ctx.font = "900 21px sans-serif";
-                    ctx.textAlign = "center";
-                    ctx.fillText((BRAND.code + " • " + flyerMatch.round).toUpperCase().slice(0, 34), W / 2, 104);
 
-                    // Título del campeonato
-                    ctx.fillStyle = "#6ee7b7";
-                    ctx.font = "800 24px sans-serif";
-                    ctx.fillText(String(BRAND.title || "CAMPEONATO").toUpperCase().slice(0, 38), W / 2, 168);
+                    ctx.fillStyle = "#0b5c2c";
+                    ctx.font = "900 32px sans-serif";
+                    ctx.textAlign = "center";
+                    ctx.fillText(isFinished ? "PARTIDO CULMINADO" : (isPlayed ? "EN VIVO" : "GRAN ENCUENTRO"), W / 2, 84);
+                    ctx.fillStyle = "#166534";
+                    ctx.font = "800 18px sans-serif";
+                    ctx.fillText((hasPens ? "FINAL + PENALES" : String(flyerMatch.round || BRAND.code)).toUpperCase().slice(0, 34), W / 2, 116);
+
+                    // Pastilla superior de torneo
+                    ctx.fillStyle = "rgba(255,255,255,0.92)";
+                    ctx.beginPath();
+                    ctx.roundRect(W / 2 - 190, 174, 380, 30, 15);
+                    ctx.fill();
+                    ctx.fillStyle = "#064e3b";
+                    ctx.font = "800 14px sans-serif";
+                    ctx.fillText((BRAND.code + " • " + BRAND.title).toUpperCase().slice(0, 42), W / 2, 194);
+
+                    // Banners de nombres de equipo + círculos blancos de marcador
+                    const bannerY = 232, bannerH = 74;
+                    ctx.fillStyle = "rgba(255,255,255,0.22)";
+                    ctx.beginPath();
+                    ctx.roundRect(40, bannerY, W / 2 - 70, bannerH, 37);
+                    ctx.fill();
+                    ctx.beginPath();
+                    ctx.roundRect(W / 2 + 30, bannerY, W / 2 - 70, bannerH, 37);
+                    ctx.fill();
 
                     ctx.fillStyle = "#ffffff";
-                    ctx.font = "900 44px sans-serif";
-                    ctx.fillText(isPlayed ? "RESULTADO OFICIAL" : "GRAN ENCUENTRO", W / 2, 224);
+                    ctx.font = "900 22px sans-serif";
+                    ctx.textAlign = "right";
+                    ctx.fillText(String(tA.name).slice(0, 22), W / 2 - 96, bannerY + 45);
+                    ctx.textAlign = "left";
+                    ctx.fillText(String(tB.name).slice(0, 22), W / 2 + 96, bannerY + 45);
 
-                    // Tarjeta central de enfrentamiento
-                    ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
-                    ctx.strokeStyle = "rgba(255, 255, 255, 0.18)";
+                    // Círculos de marcador
+                    const drawScoreCircle = function (cx, cy, val) {
+                      ctx.fillStyle = "#ffffff";
+                      ctx.beginPath();
+                      ctx.arc(cx, cy, 46, 0, Math.PI * 2);
+                      ctx.fill();
+                      ctx.strokeStyle = "rgba(255,255,255,0.5)";
+                      ctx.lineWidth = 4;
+                      ctx.stroke();
+                      ctx.fillStyle = "#065f46";
+                      ctx.font = "900 44px sans-serif";
+                      ctx.textAlign = "center";
+                      ctx.fillText(String(val), cx, cy + 16);
+                    };
+                    drawScoreCircle(W / 2 - 44, bannerY + bannerH / 2, isPlayed ? s1Val : "V");
+                    drawScoreCircle(W / 2 + 44, bannerY + bannerH / 2, isPlayed ? s2Val : "S");
+
+                    let curY = 335;
+                    if (hasPens) {
+                      ctx.fillStyle = "rgba(255,255,255,0.95)";
+                      ctx.beginPath();
+                      ctx.roundRect(W / 2 - 140, curY, 280, 34, 17);
+                      ctx.fill();
+                      ctx.fillStyle = "#064e3b";
+                      ctx.font = "900 18px sans-serif";
+                      ctx.textAlign = "center";
+                      ctx.fillText("PENALES: (" + p1Val + ") — (" + p2Val + ")", W / 2, curY + 23);
+                      curY += 50;
+                    }
+
+                    // Panel translúcido oscuro de estadísticas (GOAL / YC-RC / PENALES)
+                    const panelY = curY;
+                    const panelH = H - panelY - 64;
+                    ctx.fillStyle = "rgba(4, 38, 19, 0.72)";
+                    ctx.strokeStyle = "rgba(255, 255, 255, 0.25)";
                     ctx.lineWidth = 2;
                     ctx.beginPath();
-                    ctx.roundRect(64, 270, W - 128, 430, 36);
+                    ctx.roundRect(54, panelY, W - 108, panelH, 24);
                     ctx.fill();
                     ctx.stroke();
 
-                    const drawWrappedName = function (name, cx, startY) {
-                      ctx.fillStyle = "#ffffff";
-                      ctx.font = "900 25px sans-serif";
+                    let rowY = panelY + 40;
+                    // Sección GOLES
+                    ctx.fillStyle = "#ffffff";
+                    ctx.font = "900 20px sans-serif";
+                    ctx.textAlign = "center";
+                    ctx.fillText("GOLES", W / 2, rowY);
+
+                    const gRows = Math.max(goalsA.length, goalsB.length, 1);
+                    ctx.font = "700 16px sans-serif";
+                    for (let i = 0; i < Math.min(gRows, 6); i++) {
+                      const gy = rowY + 8 + i * 24;
+                      if (goalsA[i]) {
+                        ctx.fillStyle = "#f1f5f9";
+                        ctx.textAlign = "right";
+                        ctx.fillText(goalsA[i].slice(0, 26) + " ⚽", W / 2 - 78, gy);
+                      }
+                      if (goalsB[i]) {
+                        ctx.fillStyle = "#f1f5f9";
+                        ctx.textAlign = "left";
+                        ctx.fillText("⚽ " + goalsB[i].slice(0, 26), W / 2 + 78, gy);
+                      }
+                    }
+                    rowY += Math.max(1, Math.min(gRows, 6)) * 24 + 18;
+
+                    // Línea divisoria
+                    ctx.strokeStyle = "rgba(255,255,255,0.22)";
+                    ctx.beginPath();
+                    ctx.moveTo(82, rowY);
+                    ctx.lineTo(W - 82, rowY);
+                    ctx.stroke();
+                    rowY += 32;
+
+                    // Sección TARJETAS (YC/RC)
+                    ctx.fillStyle = "#ffffff";
+                    ctx.font = "900 18px sans-serif";
+                    ctx.textAlign = "center";
+                    ctx.fillText("TARJETAS", W / 2, rowY);
+                    const cRows = Math.max(cardsA.length, cardsB.length, 1);
+                    ctx.font = "700 15px sans-serif";
+                    for (let i = 0; i < Math.min(cRows, 5); i++) {
+                      const cy = rowY + 6 + i * 24;
+                      if (cardsA[i]) {
+                        ctx.fillStyle = cardsA[i].type === "red" ? "#fca5a5" : "#fde68a";
+                        ctx.textAlign = "right";
+                        ctx.fillText(cardsA[i].name.slice(0, 26) + (cardsA[i].type === "red" ? " 🟥" : " 🟨"), W / 2 - 78, cy);
+                      }
+                      if (cardsB[i]) {
+                        ctx.fillStyle = cardsB[i].type === "red" ? "#fca5a5" : "#fde68a";
+                        ctx.textAlign = "left";
+                        ctx.fillText((cardsB[i].type === "red" ? "🟥 " : "🟨 ") + cardsB[i].name.slice(0, 26), W / 2 + 78, cy);
+                      }
+                    }
+                    rowY += Math.max(1, Math.min(cRows, 5)) * 24 + 18;
+
+                    // Sección TANDA DE PENALES si hay cobradores
+                    if (hasPenList) {
+                      ctx.strokeStyle = "rgba(255,255,255,0.22)";
+                      ctx.beginPath();
+                      ctx.moveTo(82, rowY);
+                      ctx.lineTo(W - 82, rowY);
+                      ctx.stroke();
+                      rowY += 30;
+                      ctx.fillStyle = "#bbf7d0";
+                      ctx.font = "900 18px sans-serif";
                       ctx.textAlign = "center";
-                      const words = String(name || "").split(/\s+/);
-                      const lines = [];
-                      let line = "";
-                      words.forEach(function (w) {
-                        const test = line ? (line + " " + w) : w;
-                        if (ctx.measureText(test).width > 260 && line) {
-                          lines.push(line);
-                          line = w;
-                        } else {
-                          line = test;
-                        }
-                      });
-                      if (line) lines.push(line);
-                      lines.slice(0, 3).forEach(function (ln, idx) {
-                        ctx.fillText(ln, cx, startY + idx * 32);
-                      });
-                    };
+                      ctx.fillText("TANDA DE PENALES (VOCALÍA)", W / 2, rowY);
+                      rowY += 26;
 
-                    const loadCrest = function (team) {
-                      return new Promise(function (res) {
-                        if (!team.logoUrl) return res(null);
-                        const im = new Image();
-                        im.crossOrigin = "anonymous";
-                        im.onload = function () { res(im); };
-                        im.onerror = function () { res(null); };
-                        im.src = team.logoUrl;
-                      });
-                    };
-
-                    Promise.all([loadCrest(tA), loadCrest(tB)]).then(function (imgs) {
-                      const drawTeamCol = function (team, img, cx) {
-                        ctx.fillStyle = "rgba(15, 23, 42, 0.7)";
+                      const drawPenIconCanvas = function (cx, cy, ok) {
+                        ctx.fillStyle = ok ? "#16a34a" : "#dc2626";
                         ctx.beginPath();
-                        ctx.arc(cx, 415, 86, 0, Math.PI * 2);
+                        ctx.arc(cx, cy, 10, 0, Math.PI * 2);
                         ctx.fill();
-                        if (img) {
-                          ctx.drawImage(img, cx - 64, 351, 128, 128);
+                        ctx.strokeStyle = "#ffffff";
+                        ctx.lineWidth = 2.6;
+                        ctx.lineCap = "round";
+                        ctx.beginPath();
+                        if (ok) {
+                          ctx.moveTo(cx - 4.5, cy + 0.5);
+                          ctx.lineTo(cx - 1, cy + 4);
+                          ctx.lineTo(cx + 5, cy - 3.5);
                         } else {
-                          ctx.font = "84px sans-serif";
-                          ctx.textAlign = "center";
-                          ctx.fillText(team.badge || "⚽", cx, 444);
+                          ctx.moveTo(cx - 4, cy - 4);
+                          ctx.lineTo(cx + 4, cy + 4);
+                          ctx.moveTo(cx + 4, cy - 4);
+                          ctx.lineTo(cx - 4, cy + 4);
                         }
-                        drawWrappedName(team.name, cx, 545);
+                        ctx.stroke();
                       };
 
-                      drawTeamCol(tA, imgs[0], 225);
-                      drawTeamCol(tB, imgs[1], W - 225);
-
-                      // Marcador o VS central
-                      ctx.fillStyle = isPlayed ? "#fbbf24" : "#34d399";
-                      ctx.beginPath();
-                      ctx.roundRect(W / 2 - 86, 378, 172, 76, 22);
-                      ctx.fill();
-                      ctx.fillStyle = "#06111d";
-                      ctx.font = isPlayed ? "900 42px sans-serif" : "900 34px sans-serif";
-                      ctx.textAlign = "center";
-                      ctx.fillText(scoreText, W / 2, 430);
-
-                      if (penText) {
-                        ctx.fillStyle = "#fde68a";
-                        ctx.font = "800 20px sans-serif";
-                        ctx.fillText(penText, W / 2, 482);
+                      for (let i = 0; i < maxPenRows; i++) {
+                        const py = rowY + i * 30;
+                        if (penT1[i]) {
+                          ctx.fillStyle = "#f8fafc";
+                          ctx.font = "700 15px sans-serif";
+                          ctx.textAlign = "left";
+                          ctx.fillText("#" + penT1[i].playerNumber + " " + String(penT1[i].playerName).slice(0, 22), 92, py + 5);
+                          drawPenIconCanvas(W / 2 - 30, py, penT1[i].result === "goal");
+                        }
+                        if (penT2[i]) {
+                          ctx.fillStyle = "#f8fafc";
+                          ctx.font = "700 15px sans-serif";
+                          ctx.textAlign = "left";
+                          ctx.fillText("#" + penT2[i].playerNumber + " " + String(penT2[i].playerName).slice(0, 22), W / 2 + 24, py + 5);
+                          drawPenIconCanvas(W - 102, py, penT2[i].result === "goal");
+                        }
                       }
+                      rowY += maxPenRows * 30 + 14;
+                    }
 
-                      // Caja inferior de detalles
-                      ctx.fillStyle = "rgba(7, 11, 20, 0.85)";
-                      ctx.strokeStyle = "rgba(255, 255, 255, 0.14)";
-                      ctx.beginPath();
-                      ctx.roundRect(64, 735, W - 128, 255, 30);
-                      ctx.fill();
-                      ctx.stroke();
+                    // Pie inferior con fecha, cancha y vocal
+                    ctx.fillStyle = "#d1fae5";
+                    ctx.font = "700 16px sans-serif";
+                    ctx.textAlign = "center";
+                    ctx.fillText("📅 " + whenText + "   •   🏟️ " + courtText + "   •   📋 Vocal: " + vocalText, W / 2, H - 28);
 
-                      ctx.fillStyle = "#e2e8f0";
-                      ctx.font = "700 26px sans-serif";
-                      ctx.fillText("📅  " + whenText, W / 2, 800);
-
-                      ctx.fillStyle = "#34d399";
-                      ctx.font = "800 25px sans-serif";
-                      ctx.fillText("🏟️  " + courtText + " • " + BRAND.code, W / 2, 855);
-
-                      ctx.strokeStyle = "rgba(255, 255, 255, 0.12)";
-                      ctx.beginPath();
-                      ctx.moveTo(110, 888);
-                      ctx.lineTo(W - 110, 888);
-                      ctx.stroke();
-
-                      ctx.fillStyle = "#fcd34d";
-                      ctx.font = "800 25px sans-serif";
-                      ctx.fillText("📋  Vocal: " + vocalText, W / 2, 942);
-
-                      // Pie comercial
-                      ctx.fillStyle = "rgba(148, 163, 184, 0.85)";
-                      ctx.font = "700 19px sans-serif";
-                      ctx.fillText(BRAND.title + " • Portal Oficial", W / 2, 1044);
-
-                      canvas.toBlob(function (blob) { resolve(blob); }, "image/png");
-                    });
+                    canvas.toBlob(function (blob) { resolve(blob); }, "image/png");
                   } catch (err) {
                     resolve(null);
                   }
@@ -4626,7 +4950,7 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
                 copyShareTextFallback(txt);
                 renderFlyerPngBlob().then(function (blob) {
                   if (blob && navigator.share) {
-                    const file = new File([blob], "flyer-partido.png", { type: "image/png" });
+                    const file = new File([blob], "flyer-resultado.png", { type: "image/png" });
                     const shareData = { title: BRAND.title + " • " + tA.name + " vs " + tB.name, text: txt };
                     if (navigator.canShare && navigator.canShare({ files: [file] })) {
                       shareData.files = [file];
@@ -4649,7 +4973,6 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
                     }).catch(function () {});
                     return;
                   }
-                  // Fallback en escritorio o WebView sin navigator.share
                   const waUrl = "https://api.whatsapp.com/send?text=" + encodeURIComponent(txt);
                   const opened = window.open(waUrl, "_blank", "noopener,noreferrer");
                   if (!opened) window.location.href = waUrl;
@@ -4684,61 +5007,132 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
                 });
               };
 
-              return h("div", { className: "fixed inset-0 bg-black/75 z-50 flex items-center justify-center p-4" },
-                h("div", { className: "bg-gradient-to-br from-slate-950 via-emerald-950 to-slate-900 w-full max-w-sm rounded-3xl p-5 shadow-2xl text-white space-y-3.5 border border-emerald-500/40 relative max-h-[92vh] overflow-y-auto" },
-                  h("div", { className: "flex justify-between items-center" },
-                    h("span", { className: "bg-emerald-500 text-slate-950 text-[10px] font-black px-3 py-1 rounded-full uppercase" }, BRAND.code + " • ", flyerMatch.round),
-                    h("button", { onClick: function () { setFlyerMatch(null); }, className: "text-slate-400 hover:text-white font-black text-lg px-1" }, "✕")
-                  ),
-                  h("div", { className: "text-center space-y-0.5" },
-                    h("div", { className: "text-xs text-emerald-300 font-extrabold uppercase tracking-widest" }, BRAND.title),
-                    h("h3", { className: "text-lg font-black tracking-wide" }, isPlayed ? "RESULTADO OFICIAL" : "GRAN ENCUENTRO")
-                  ),
-                  h("div", { className: "bg-white/10 backdrop-blur rounded-2xl p-4 border border-white/15 flex justify-between items-center text-center" },
-                    h("div", { className: "w-2/5 flex flex-col items-center gap-1.5" },
-                      tA.logoUrl ? h("img", { src: tA.logoUrl, className: "w-12 h-12 object-contain", alt: "" }) : h("span", { className: "text-3xl" }, tA.badge),
-                      h("span", { className: "text-[11px] font-black leading-tight" }, tA.name)
+              return h("div", { className: "fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-3" },
+                h("div", {
+                  style: { background: "radial-gradient(circle at 50% 28%, #15803d 0%, #0d6530 55%, #053f1f 100%)" },
+                  className: "w-full max-w-md rounded-3xl p-4 shadow-2xl text-white space-y-3 border border-emerald-300/35 relative max-h-[94vh] overflow-y-auto"
+                },
+                  h("button", { onClick: function () { setFlyerMatch(null); }, className: "absolute top-3 right-3 bg-black/30 hover:bg-black/50 text-white font-black text-sm w-8 h-8 rounded-full z-10" }, "✕"),
+
+                  // Banderín blanco superior (similar a imagen 2)
+                  h("div", { className: "flex flex-col items-center -mt-1" },
+                    h("div", {
+                      style: { clipPath: "polygon(0 0, 100% 0, 100% 72%, 50% 100%, 0 72%)" },
+                      className: "bg-white text-emerald-900 px-8 pt-2.5 pb-5 text-center shadow-lg min-w-[230px]"
+                    },
+                      h("div", { className: "text-lg font-black tracking-tight leading-none" }, isFinished ? "PARTIDO CULMINADO" : (isPlayed ? "EN VIVO" : "GRAN ENCUENTRO")),
+                      h("div", { className: "text-[11px] font-black text-emerald-700 mt-0.5 uppercase tracking-wider" }, hasPens ? "TIEMPO + PENALES" : flyerMatch.round)
                     ),
-                    h("div", { className: "w-1/5 flex flex-col items-center" },
-                      h("span", { className: (isPlayed ? "bg-amber-400 text-slate-950 text-sm" : "bg-emerald-400 text-slate-950 text-xs") + " font-black px-2.5 py-1 rounded-xl shadow whitespace-nowrap" }, scoreText),
-                      penText && h("span", { className: "text-[9px] font-black text-amber-300 mt-1" }, penText)
-                    ),
-                    h("div", { className: "w-2/5 flex flex-col items-center gap-1.5" },
-                      tB.logoUrl ? h("img", { src: tB.logoUrl, className: "w-12 h-12 object-contain", alt: "" }) : h("span", { className: "text-3xl" }, tB.badge),
-                      h("span", { className: "text-[11px] font-black leading-tight" }, tB.name)
+                    h("div", { className: "bg-white/95 text-emerald-950 text-[9px] font-black px-3 py-0.5 rounded-full -mt-1 uppercase tracking-wider shadow" },
+                      BRAND.code + " • " + BRAND.title
                     )
                   ),
-                  h("div", { className: "bg-slate-900/80 p-3 rounded-2xl text-center border border-white/10 space-y-1" },
-                    h("div", { className: "text-[11px] font-bold text-slate-300" }, "📅 ", whenText),
-                    h("div", { className: "text-[11px] font-bold text-emerald-400" }, "🏟️ ", courtText, " • ", BRAND.code),
-                    h("div", { className: "text-[11px] font-bold text-amber-300 pt-1 border-t border-white/10" }, "📋 Vocal: ", vocalText)
+
+                  // Banners de equipos + círculos de marcador (imagen 2)
+                  h("div", { className: "flex items-center justify-center gap-0 pt-1" },
+                    h("div", { className: "flex-1 bg-white/20 backdrop-blur-sm rounded-l-full py-2 pl-3 pr-5 flex items-center justify-end gap-2 min-w-0" },
+                      h("span", { className: "text-[11px] font-black uppercase text-white leading-tight text-right truncate" }, tA.name)
+                    ),
+                    h("div", { className: "w-11 h-11 rounded-full bg-white text-emerald-800 font-black text-2xl flex items-center justify-center shadow-md -ml-3 z-10 border-2 border-emerald-200 shrink-0" }, isPlayed ? s1Val : "V"),
+                    h("div", { className: "w-1.5 shrink-0" }),
+                    h("div", { className: "w-11 h-11 rounded-full bg-white text-emerald-800 font-black text-2xl flex items-center justify-center shadow-md -mr-3 z-10 border-2 border-emerald-200 shrink-0" }, isPlayed ? s2Val : "S"),
+                    h("div", { className: "flex-1 bg-white/20 backdrop-blur-sm rounded-r-full py-2 pr-3 pl-5 flex items-center justify-start gap-2 min-w-0" },
+                      h("span", { className: "text-[11px] font-black uppercase text-white leading-tight text-left truncate" }, tB.name)
+                    )
                   ),
-                  h("div", { className: "space-y-2 pt-1" },
+
+                  // Pastilla central de Penales si aplica
+                  hasPens && h("div", { className: "flex justify-center" },
+                    h("span", { className: "bg-white text-emerald-950 font-black text-xs px-4 py-1 rounded-full shadow" }, "PENALES: (" + p1Val + ") — (" + p2Val + ")")
+                  ),
+
+                  // Panel translúcido oscuro con GOLES, TARJETAS y TANDA DE PENALES (✓ / ✗)
+                  h("div", { className: "bg-[#042613]/75 backdrop-blur-sm border border-white/20 rounded-2xl p-3 space-y-2.5 text-[11px]" },
+                    // GOLES
+                    h("div", { className: "grid grid-cols-12 items-start gap-1" },
+                      h("div", { className: "col-span-5 text-right space-y-0.5 text-slate-100 font-semibold" },
+                        goalsA.length > 0 ? goalsA.map(function (ln, i) { return h("div", { key: i }, ln + " ⚽"); }) : h("div", { className: "text-white/40 italic text-[10px]" }, "—")
+                      ),
+                      h("div", { className: "col-span-2 text-center font-black text-[10px] tracking-wider text-white uppercase pt-0.5" }, "GOAL"),
+                      h("div", { className: "col-span-5 text-left space-y-0.5 text-slate-100 font-semibold" },
+                        goalsB.length > 0 ? goalsB.map(function (ln, i) { return h("div", { key: i }, "⚽ " + ln); }) : h("div", { className: "text-white/40 italic text-[10px]" }, "—")
+                      )
+                    ),
+                    h("div", { className: "border-t border-white/15" }),
+                    // TARJETAS (YC/RC)
+                    h("div", { className: "grid grid-cols-12 items-start gap-1" },
+                      h("div", { className: "col-span-5 text-right space-y-0.5 text-[10px] font-semibold" },
+                        cardsA.length > 0 ? cardsA.map(function (c, i) { return h("div", { key: i, className: c.type === "red" ? "text-rose-300" : "text-amber-200" }, c.name + (c.type === "red" ? " 🟥" : " 🟨")); }) : h("div", { className: "text-white/40 italic" }, "—")
+                      ),
+                      h("div", { className: "col-span-2 text-center font-black text-[10px] tracking-wider text-white uppercase pt-0.5" }, "YC/RC"),
+                      h("div", { className: "col-span-5 text-left space-y-0.5 text-[10px] font-semibold" },
+                        cardsB.length > 0 ? cardsB.map(function (c, i) { return h("div", { key: i, className: c.type === "red" ? "text-rose-300" : "text-amber-200" }, (c.type === "red" ? "🟥 " : "🟨 ") + c.name); }) : h("div", { className: "text-white/40 italic" }, "—")
+                      )
+                    ),
+
+                    // TANDA DE PENALES (VOCALÍA) con vistos verdes y X rojas (imagen 1)
+                    hasPenList && h(React.Fragment, null,
+                      h("div", { className: "border-t border-white/15" }),
+                      h("div", { className: "text-center font-black text-[10px] tracking-widest text-emerald-200 uppercase" }, "TANDA DE PENALES (VOCALÍA)"),
+                      h("div", { className: "grid grid-cols-2 gap-2" },
+                        [
+                          { title: tA.name, list: penT1, score: p1Val },
+                          { title: tB.name, list: penT2, score: p2Val }
+                        ].map(function (col, ci) {
+                          return h("div", { key: ci, className: "bg-black/25 rounded-xl p-2 space-y-1" },
+                            h("div", { className: "text-[9px] font-black uppercase text-emerald-200 flex justify-between border-b border-white/10 pb-0.5" },
+                              h("span", { className: "truncate" }, col.title),
+                              h("span", { className: "shrink-0 ml-1" }, "(" + col.score + ")")
+                            ),
+                            col.list.length === 0
+                              ? h("div", { className: "text-[9px] text-white/40 italic" }, "Sin cobros")
+                              : col.list.map(function (k, ki) {
+                                  return h("div", { key: k.id || ki, className: "flex items-center justify-between gap-1 text-[9px]" },
+                                    h("span", { className: "truncate text-white font-semibold" }, "#" + k.playerNumber + " " + k.playerName),
+                                    renderPenaltyBadgeIcon(k.result, 16)
+                                  );
+                                }),
+                            h("div", { className: "flex items-center justify-between pt-1 border-t border-white/10 text-[9px] font-black text-emerald-200" },
+                              h("span", null, col.score + "/" + col.list.length),
+                              h("div", { className: "flex gap-0.5" },
+                                col.list.map(function (k, di) {
+                                  return h("span", {
+                                    key: di,
+                                    style: { backgroundColor: k.result === "goal" ? "#22c55e" : "#ef4444" },
+                                    className: "w-2 h-2 rounded-full inline-block"
+                                  });
+                                })
+                              )
+                            )
+                          );
+                        })
+                      )
+                    )
+                  ),
+
+                  h("div", { className: "text-center text-[10px] font-bold text-emerald-100/90" },
+                    "📅 ", whenText, "  •  🏟️ ", courtText, "  •  📋 Vocal: ", vocalText
+                  ),
+
+                  // Acciones de compartir / descargar
+                  h("div", { className: "space-y-1.5 pt-0.5" },
                     h("button", {
                       type: "button",
                       onClick: handleShareNativeOrImage,
-                      className: "w-full bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black py-3.5 rounded-2xl text-xs shadow-lg transition flex items-center justify-center gap-2"
+                      className: "w-full bg-white hover:bg-emerald-50 text-emerald-950 font-black py-3 rounded-2xl text-xs shadow-lg transition flex items-center justify-center gap-2"
                     }, "📤 COMPARTIR IMAGEN DEL FLYER"),
                     h("div", { className: "grid grid-cols-2 gap-2" },
                       h("button", {
                         type: "button",
                         onClick: handleShareWhatsAppDirect,
-                        className: "bg-teal-600 hover:bg-teal-500 text-white font-black py-2.5 px-2 rounded-xl text-[11px] shadow transition"
+                        className: "bg-emerald-950/70 hover:bg-emerald-950 text-white font-black py-2 px-2 rounded-xl text-[11px] border border-white/20 transition"
                       }, "💬 WhatsApp Texto"),
                       h("button", {
                         type: "button",
                         onClick: handleDownloadFlyerPng,
-                        className: "bg-white/15 hover:bg-white/25 text-white font-black py-2.5 px-2 rounded-xl text-[11px] border border-white/20 transition"
+                        className: "bg-emerald-950/70 hover:bg-emerald-950 text-white font-black py-2 px-2 rounded-xl text-[11px] border border-white/20 transition"
                       }, "🖼️ Guardar PNG")
-                    ),
-                    h("button", {
-                      type: "button",
-                      onClick: function () {
-                        copyShareTextFallback(buildShareText());
-                        showMsg("📋 Resumen del partido copiado al portapapeles");
-                      },
-                      className: "w-full bg-slate-800/90 hover:bg-slate-800 text-slate-300 font-bold py-2 rounded-xl text-[11px] border border-white/10 transition"
-                    }, "📋 Copiar texto del partido")
+                    )
                   )
                 )
               );
