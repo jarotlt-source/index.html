@@ -2185,168 +2185,154 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
         };
 
         const renderGoldBracket = function () {
-          const proArenaBg = {
-            backgroundColor: "#060b16",
-            backgroundImage:
-              "radial-gradient(ellipse at 50% 18%, rgba(56,189,248,0.22) 0%, rgba(16,185,129,0.12) 32%, rgba(7,12,24,0.94) 72%)," +
-              "linear-gradient(180deg, rgba(6,11,22,0.96) 0%, rgba(11,23,41,0.95) 55%, rgba(5,10,18,0.99) 100%)",
-            boxShadow: "inset 0 0 90px rgba(0,0,0,0.72)"
-          };
-          const proCrest = function (t, sz) {
-            const boxCls = sz || "w-12 h-12";
+          // Fondo SVG en capas inspirado en túnel/estadio iluminado sin depender de imágenes externas
+          const tunnelSvgDataUri =
+            "data:image/svg+xml;utf8," +
+            encodeURIComponent(
+              '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1100" preserveAspectRatio="xMidYMid slice">' +
+                '<defs>' +
+                  '<radialGradient id="glow" cx="50%" cy="32%" r="55%">' +
+                    '<stop offset="0%" stop-color="#fff4d6" stop-opacity="0.45"/>' +
+                    '<stop offset="35%" stop-color="#d4af37" stop-opacity="0.22"/>' +
+                    '<stop offset="72%" stop-color="#4a0f1d" stop-opacity="0.82"/>' +
+                    '<stop offset="100%" stop-color="#07050a" stop-opacity="0.98"/>' +
+                  '</radialGradient>' +
+                  '<linearGradient id="arch" x1="0" y1="0" x2="0" y2="1">' +
+                    '<stop offset="0%" stop-color="#0c192c" stop-opacity="0.92"/>' +
+                    '<stop offset="60%" stop-color="#3b0c18" stop-opacity="0.65"/>' +
+                    '<stop offset="100%" stop-color="#09070d" stop-opacity="0.96"/>' +
+                  '</linearGradient>' +
+                '</defs>' +
+                '<rect width="800" height="1100" fill="url(#arch)"/>' +
+                '<circle cx="400" cy="360" r="340" fill="url(#glow)"/>' +
+                '<path d="M 60 1100 L 290 470 L 510 470 L 740 1100 Z" fill="#1b0910" opacity="0.65"/>' +
+                '<path d="M 110 1100 Q 400 160 690 1100" fill="none" stroke="#f3d98b" stroke-opacity="0.22" stroke-width="6"/>' +
+                '<path d="M 190 1100 Q 400 280 610 1100" fill="none" stroke="#f3d98b" stroke-opacity="0.16" stroke-width="4"/>' +
+                '<rect x="275" y="250" width="250" height="460" rx="18" fill="none" stroke="#f3d98b" stroke-opacity="0.35" stroke-width="3"/>' +
+                '<line x1="60" y1="1100" x2="340" y2="560" stroke="#f3d98b" stroke-opacity="0.35" stroke-width="3"/>' +
+                '<line x1="740" y1="1100" x2="460" y2="560" stroke="#f3d98b" stroke-opacity="0.35" stroke-width="3"/>' +
+              '</svg>'
+            );
+
+          const crestBig = function (t) {
             return h("div", {
-              className: boxCls + " rounded-2xl bg-gradient-to-br from-slate-800/90 to-slate-950 border border-amber-300/45 p-1 flex items-center justify-center shrink-0 shadow-[0_6px_18px_rgba(0,0,0,0.55)]"
+              className: "w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-gradient-to-br from-slate-900/95 to-black/90 border-2 border-amber-300/75 p-1.5 flex items-center justify-center shadow-[0_10px_24px_rgba(0,0,0,0.75)] mx-auto"
             },
               t.logoUrl
                 ? h("img", { src: t.logoUrl, alt: "", className: "w-full h-full object-contain" })
-                : h("span", { className: "text-2xl sm:text-3xl leading-none" }, t.badge)
+                : h("span", { className: "text-4xl sm:text-5xl leading-none" }, t.badge)
             );
           };
-          const proTeamLine = function (t, scoreVal) {
-            return h("div", { className: "flex items-center justify-between gap-2.5 py-1.5" },
-              h("div", { className: "flex items-center gap-2.5 min-w-0 flex-1" },
-                proCrest(t, "w-12 h-12"),
-                h("span", { className: "text-xs font-black uppercase tracking-wide text-white leading-tight truncate" }, t.name)
-              ),
-              h("span", { className: "min-w-[34px] text-center font-black text-base text-amber-300 bg-slate-950/90 border border-amber-400/35 rounded-xl px-2 py-1 shrink-0 shadow-inner" }, scoreVal || 0)
-            );
-          };
-          const semiCard = function (koKey, label, tA, tB, st) {
+
+          const semiPosterCard = function (koKey, label, tA, tB, st) {
             const vocalTeam = st.vocalTeamId ? getTeam(st.vocalTeamId) : null;
             return h("div", {
-              style: { background: "linear-gradient(165deg, rgba(15,23,42,0.96) 0%, rgba(9,16,30,0.98) 100%)" },
-              className: "w-[238px] border border-amber-300/55 rounded-2xl p-3.5 shadow-[0_14px_34px_rgba(0,0,0,0.68)] shrink-0 space-y-2 backdrop-blur-md"
+              style: { background: "linear-gradient(180deg, rgba(14,82,94,0.78) 0%, rgba(15,23,42,0.88) 50%, rgba(36,12,22,0.92) 100%)" },
+              className: "border-2 border-amber-200/75 rounded-2xl p-3.5 shadow-[0_16px_36px_rgba(0,0,0,0.75)] backdrop-blur-md space-y-2.5 flex flex-col justify-between"
             },
-              h("div", { className: "flex justify-between items-center gap-2 text-[9px] font-black border-b border-slate-700/70 pb-2" },
-                h("span", { className: "bg-gradient-to-r from-amber-300 to-yellow-200 text-slate-950 px-2.5 py-0.5 rounded-md uppercase tracking-wider truncate" }, formatKoWhen(st)),
-                h("span", { className: "shrink-0 uppercase tracking-wider text-emerald-300" }, st.status || "Por jugar")
+              h("div", { className: "flex items-center justify-between gap-1 text-[9px] font-black uppercase tracking-wider" },
+                h("span", { className: "bg-black/55 text-amber-200 border border-amber-300/40 px-2 py-0.5 rounded truncate" }, label),
+                h("span", { className: "text-emerald-300 shrink-0" }, st.status || "Por jugar")
               ),
-              proTeamLine(tA, st.s1),
-              h("div", { className: "flex items-center gap-2 my-0.5" },
-                h("div", { className: "flex-1 h-px bg-slate-700/80" }),
-                h("span", { className: "bg-slate-800 border border-slate-600/80 text-slate-200 text-[10px] font-black tracking-widest px-3 py-0.5 rounded-md" }, "VS"),
-                h("div", { className: "flex-1 h-px bg-slate-700/80" })
+              h("div", { className: "text-center space-y-1.5" },
+                h("div", { className: "bg-black/55 border border-white/25 rounded-lg px-2 py-1 text-[11px] font-black uppercase text-white truncate" }, tA.name),
+                crestBig(tA),
+                h("div", { className: "text-xs font-black text-amber-300" }, "Goles: " + (st.s1 || 0))
               ),
-              proTeamLine(tB, st.s2),
-              h("div", { className: "pt-2 border-t border-slate-700/70 flex items-center justify-between gap-1.5 text-[9px]" },
-                h("span", { className: "text-slate-300 truncate font-bold" }, "📋 ", vocalTeam ? vocalTeam.name : "Sin vocal"),
+              h("div", { className: "flex items-center justify-center my-0.5" },
+                h("span", { className: "bg-white text-slate-950 font-black text-sm tracking-widest px-4 py-1 rounded-lg shadow-md" }, "VS")
+              ),
+              h("div", { className: "text-center space-y-1.5" },
+                h("div", { className: "text-xs font-black text-amber-300" }, "Goles: " + (st.s2 || 0)),
+                crestBig(tB),
+                h("div", { className: "bg-black/55 border border-white/25 rounded-lg px-2 py-1 text-[11px] font-black uppercase text-white truncate" }, tB.name)
+              ),
+              h("div", { className: "bg-black/55 border border-amber-300/35 rounded-lg px-2 py-1 text-center text-[10px] font-black text-amber-200 truncate" },
+                "🗓️ " + formatKoWhen(st)
+              ),
+              h("div", { className: "pt-1.5 border-t border-white/15 flex items-center justify-between gap-1 text-[9px]" },
+                h("span", { className: "text-slate-200 truncate font-bold" }, "📋 ", vocalTeam ? vocalTeam.name : "Sin vocal"),
                 h("div", { className: "flex gap-1 shrink-0" },
-                  h("button", { onClick: function () { openKoVocalia(koKey); }, className: "bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black px-2 py-1 rounded-lg shadow transition" }, "📋 Vocalía"),
-                  isSuperAdmin && h("button", { onClick: function () { openKoEdit(koKey, label, st); }, className: "bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-300/40 font-black px-2 py-1 rounded-lg transition" }, "✏️"),
-                  h("button", { onClick: function () { openKoFlyer(label, tA, tB, st); }, className: "bg-slate-800 hover:bg-slate-700 text-sky-300 border border-sky-400/35 font-black px-2 py-1 rounded-lg transition" }, "📲")
+                  h("button", { onClick: function () { openKoVocalia(koKey); }, className: "bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black px-2 py-1 rounded-lg shadow" }, "📋 Vocalía"),
+                  isSuperAdmin && h("button", { onClick: function () { openKoEdit(koKey, label, st); }, className: "bg-slate-900/90 hover:bg-slate-800 text-amber-300 border border-amber-300/45 font-black px-1.5 py-1 rounded-lg" }, "✏️"),
+                  h("button", { onClick: function () { openKoFlyer(label, tA, tB, st); }, className: "bg-slate-900/90 hover:bg-slate-800 text-sky-300 border border-sky-400/40 font-black px-1.5 py-1 rounded-lg" }, "📲")
                 )
               )
             );
           };
-          const finalistSlot = function (t, label) {
-            const isTbd = t === placeholderTeam;
-            return h("div", {
-              style: { background: "linear-gradient(180deg, rgba(15,23,42,0.92) 0%, rgba(7,12,24,0.96) 100%)" },
-              className: "w-[98px] h-[176px] border border-amber-300/60 rounded-2xl p-2.5 flex flex-col items-center justify-center text-center gap-2 shadow-[0_10px_26px_rgba(0,0,0,0.55)] shrink-0"
-            },
-              isTbd
-                ? h("span", { className: "text-[9px] font-black uppercase tracking-wider text-amber-200/75" }, label)
-                : h(React.Fragment, null,
-                    proCrest(t, "w-14 h-14"),
-                    h("span", { className: "text-[10px] font-black uppercase text-white leading-tight break-words w-full" }, t.name)
-                  )
-            );
-          };
+
           const finalDecided = isKnockoutDecided(finalScore);
           const finalWinner = getKnockoutWinner(finalScore, semi1W, semi2W);
           const finalVocal = finalScore.vocalTeamId ? getTeam(finalScore.vocalTeamId) : null;
-          return h("div", { style: proArenaBg, className: "rounded-3xl border border-amber-300/45 p-4 sm:p-6 shadow-2xl text-white overflow-hidden relative" },
-            h("div", { className: "text-center mb-5 relative z-10" },
-              h("div", { className: "inline-block bg-slate-900/90 border border-amber-300/45 text-amber-300 text-[10px] font-black uppercase tracking-[0.22em] px-3.5 py-1 rounded-full mb-1.5" },
-                formatKoWhen(semi1) + " · " + formatKoWhen(semi2)
-              ),
+
+          return h("div", {
+            style: {
+              backgroundColor: "#0a070d",
+              backgroundImage: 'url("' + tunnelSvgDataUri + '")',
+              backgroundSize: "cover",
+              backgroundPosition: "center"
+            },
+            className: "rounded-3xl border-2 border-amber-300/60 p-4 sm:p-6 shadow-2xl text-white overflow-hidden relative space-y-5"
+          },
+            // Encabezado estilo póster
+            h("div", { className: "text-center space-y-1 relative z-10" },
               h("h2", {
-                style: { textShadow: "0 4px 18px rgba(0,0,0,0.75)" },
-                className: "text-3xl sm:text-4xl font-black tracking-[0.14em] uppercase text-transparent bg-clip-text bg-gradient-to-b from-white via-amber-100 to-amber-300"
+                style: { textShadow: "0 4px 18px rgba(0,0,0,0.9)" },
+                className: "text-3xl sm:text-5xl font-black uppercase tracking-[0.08em] text-white leading-none"
               }, "SEMIFINALES"),
-              h("p", { className: "text-[10px] sm:text-xs font-extrabold uppercase tracking-[0.2em] text-sky-200/90 mt-1" }, BRAND.title)
+              h("div", { className: "text-[11px] sm:text-xs font-extrabold uppercase tracking-[0.2em] text-amber-200/95" }, BRAND.title),
+              h("div", { className: "pt-1.5 flex flex-col items-center gap-1" },
+                h("span", { className: "text-[10px] font-black tracking-[0.22em] text-amber-200 uppercase" }, formatKoWhen(finalScore)),
+                h("span", { className: "bg-[#5a1626] border-2 border-amber-300/80 text-white font-black text-sm tracking-[0.2em] px-6 py-1 rounded-lg shadow-lg uppercase" }, "FINAL")
+              )
             ),
 
-            h("div", { className: "overflow-x-auto pb-2 relative z-10" },
-              h("div", { className: "min-w-[730px] max-w-[820px] mx-auto" },
-                h("div", { className: "flex items-center justify-center" },
-                  semiCard("semi1", "SEMIFINAL 1", qf1W, qf2W, semi1),
-                  h("div", { className: "w-5 h-0.5 bg-gradient-to-r from-amber-300/90 to-sky-300/70 shrink-0" }),
-                  finalistSlot(semi1W, "Finalista 1"),
-                  h("div", { className: "w-4 h-0.5 bg-amber-300/70 shrink-0" }),
-                  h("div", { className: "w-[122px] flex flex-col items-center justify-center shrink-0" },
-                    h("div", { className: "bg-slate-900/95 border border-amber-300/60 text-amber-300 text-[10px] font-black uppercase tracking-widest px-3 py-0.5 rounded-md shadow mb-1.5" }, "FINAL"),
-                    h("div", { className: "text-5xl drop-shadow-[0_0_24px_rgba(251,191,36,0.75)] select-none mb-1.5" }, "🏆"),
-                    h("div", {
-                      style: { background: "linear-gradient(180deg, #0f2942 0%, #071321 100%)" },
-                      className: "w-24 rounded-xl border border-amber-300/60 px-2 py-1.5 text-center shadow-xl"
-                    },
-                      h("div", { className: "text-[9px] font-black uppercase tracking-wider text-amber-300 leading-tight" }, BRAND.code),
-                      h("div", { className: "text-[8px] font-bold text-slate-200/85 truncate" }, formatKoWhen(finalScore))
-                    )
-                  ),
-                  h("div", { className: "w-4 h-0.5 bg-amber-300/70 shrink-0" }),
-                  finalistSlot(semi2W, "Finalista 2"),
-                  h("div", { className: "w-5 h-0.5 bg-gradient-to-l from-amber-300/90 to-sky-300/70 shrink-0" }),
-                  semiCard("semi2", "SEMIFINAL 2", qf3W, qf4W, semi2)
-                ),
-
-                h("div", { className: "flex justify-center" },
-                  h("div", { className: "w-[230px] h-7 border-l-2 border-r-2 border-b-2 border-amber-300/75 rounded-b-2xl" })
-                ),
-                h("div", { className: "flex justify-center" },
-                  h("div", { className: "w-0.5 h-4 bg-amber-300/80" })
-                ),
-
+            // Columnas verticales: Semi 1 | Pedestal Trofeo & Final | Semi 2
+            h("div", { className: "grid grid-cols-1 md:grid-cols-12 gap-3.5 items-center relative z-10" },
+              h("div", { className: "md:col-span-4" },
+                semiPosterCard("semi1", "SEMIFINAL 1", qf1W, qf2W, semi1)
+              ),
+              h("div", { className: "md:col-span-4 flex flex-col items-center justify-center space-y-2.5" },
+                h("div", { className: "text-6xl sm:text-7xl drop-shadow-[0_0_28px_rgba(251,191,36,0.9)] select-none" }, "🏆"),
                 h("div", {
-                  style: { background: "linear-gradient(165deg, rgba(15,23,42,0.97) 0%, rgba(7,12,24,0.99) 100%)" },
-                  className: "w-[360px] mx-auto border-2 border-amber-300/80 rounded-2xl p-4 shadow-[0_16px_40px_rgba(0,0,0,0.72)] space-y-3"
+                  style: { background: "linear-gradient(180deg, #6b1d2f 0%, #380c17 100%)" },
+                  className: "w-full max-w-[230px] border-2 border-amber-300/75 rounded-2xl p-3 text-center shadow-2xl space-y-2"
                 },
-                  h("div", { className: "flex justify-between items-center text-[10px] font-black border-b border-slate-700/70 pb-2" },
-                    h("span", { className: "bg-gradient-to-r from-amber-300 to-yellow-200 text-slate-950 px-2.5 py-0.5 rounded-md uppercase tracking-wide" }, "🗓️ " + formatKoWhen(finalScore)),
-                    h("span", { className: "uppercase text-emerald-300" }, finalScore.status === "En Vivo" ? "🔴 EN VIVO" : (finalScore.status || "Por jugar"))
-                  ),
-                  h("div", { className: "flex items-center justify-between gap-2" },
-                    h("div", { className: "flex flex-col items-center w-1/3 text-center gap-1.5" },
-                      proCrest(semi1W, "w-14 h-14"),
-                      h("span", { className: "text-[10px] font-black uppercase text-white leading-tight" }, semi1W.name)
+                  h("div", { className: "text-[10px] font-black uppercase tracking-widest text-amber-200" }, BRAND.code + " · GRAN FINAL"),
+                  h("div", { className: "flex items-center justify-around gap-1" },
+                    h("div", { className: "flex flex-col items-center w-2/5" },
+                      semi1W.logoUrl ? h("img", { src: semi1W.logoUrl, alt: "", className: "w-11 h-11 object-contain" }) : h("span", { className: "text-2xl" }, semi1W.badge),
+                      h("span", { className: "text-[9px] font-black uppercase truncate w-full mt-0.5" }, semi1W.name)
                     ),
-                    h("div", { className: "w-1/3 text-center" },
-                      h("div", { className: "text-3xl font-black text-amber-300 tracking-wider bg-slate-950/90 border border-amber-300/35 rounded-xl py-1 px-2" }, (finalScore.s1 || 0) + " - " + (finalScore.s2 || 0))
-                    ),
-                    h("div", { className: "flex flex-col items-center w-1/3 text-center gap-1.5" },
-                      proCrest(semi2W, "w-14 h-14"),
-                      h("span", { className: "text-[10px] font-black uppercase text-white leading-tight" }, semi2W.name)
+                    h("span", { className: "text-base font-black text-amber-300 bg-black/50 px-2 py-0.5 rounded-lg border border-amber-300/40" }, (finalScore.s1 || 0) + "-" + (finalScore.s2 || 0)),
+                    h("div", { className: "flex flex-col items-center w-2/5" },
+                      semi2W.logoUrl ? h("img", { src: semi2W.logoUrl, alt: "", className: "w-11 h-11 object-contain" }) : h("span", { className: "text-2xl" }, semi2W.badge),
+                      h("span", { className: "text-[9px] font-black uppercase truncate w-full mt-0.5" }, semi2W.name)
                     )
                   ),
-                  h("div", { className: "bg-slate-900/90 border border-slate-700/80 rounded-xl px-3 py-2 flex items-center justify-between text-[10px]" },
-                    h("span", { className: "font-bold text-amber-300" }, "📋 Vocal de Turno:"),
-                    h("span", { className: "font-black text-white truncate max-w-[180px]" },
-                      finalVocal ? finalVocal.badge + " " + finalVocal.name : h("span", { className: "text-slate-400 italic font-semibold" }, "Por asignar")
-                    )
+                  h("div", { className: "text-[9px] font-bold text-amber-100/90 truncate border-t border-amber-300/25 pt-1" },
+                    "📋 Vocal: ", finalVocal ? finalVocal.name : "Por asignar"
                   ),
-                  h("div", { className: "flex justify-end gap-1.5 pt-0.5 flex-wrap" },
-                    h("button", {
-                      onClick: function () { openKoVocalia("final"); },
-                      className: "bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-[10px] px-3 py-1.5 rounded-lg shadow transition"
-                    }, "📋 Vocalía"),
-                    isSuperAdmin && h("button", {
-                      onClick: function () { openKoEdit("final", "GRAN FINAL", finalScore); },
-                      className: "bg-slate-800 hover:bg-slate-700 text-amber-300 font-extrabold text-[10px] px-2.5 py-1.5 rounded-lg border border-amber-300/45 transition"
-                    }, "✏️ Editar Info"),
-                    h("button", {
-                      onClick: function () { openKoFlyer("GRAN FINAL", semi1W, semi2W, finalScore); },
-                      className: "bg-slate-800 hover:bg-slate-700 text-sky-300 font-extrabold text-[10px] px-2.5 py-1.5 rounded-lg border border-sky-400/35 transition"
-                    }, "📲 Flyer")
-                  ),
-                  finalDecided && h("div", { className: "bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-400 text-slate-950 rounded-xl py-1.5 px-2 text-center font-black text-[11px] tracking-wide shadow" },
-                    "🏆 CAMPEÓN: " + finalWinner.name
+                  h("div", { className: "flex justify-center gap-1 pt-0.5 flex-wrap" },
+                    h("button", { onClick: function () { openKoVocalia("final"); }, className: "bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-[9px] px-2 py-1 rounded-lg" }, "📋 Vocalía"),
+                    isSuperAdmin && h("button", { onClick: function () { openKoEdit("final", "GRAN FINAL", finalScore); }, className: "bg-black/50 hover:bg-black/70 text-amber-300 border border-amber-300/45 font-black text-[9px] px-2 py-1 rounded-lg" }, "✏️"),
+                    h("button", { onClick: function () { openKoFlyer("GRAN FINAL", semi1W, semi2W, finalScore); }, className: "bg-black/50 hover:bg-black/70 text-sky-300 border border-sky-400/40 font-black text-[9px] px-2 py-1 rounded-lg" }, "📲")
                   )
                 ),
-                h("div", { className: "text-center mt-3" },
-                  h("span", { className: "inline-block bg-slate-900/90 border border-amber-300/45 text-amber-300 text-[10px] font-black tracking-[0.25em] px-4 py-1 rounded-full uppercase" }, "GRAN FINAL")
+                finalDecided && h("div", { className: "bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-400 text-slate-950 rounded-xl py-1.5 px-3 text-center font-black text-[11px] shadow" },
+                  "🏆 CAMPEÓN: " + finalWinner.name
                 )
+              ),
+              h("div", { className: "md:col-span-4" },
+                semiPosterCard("semi2", "SEMIFINAL 2", qf3W, qf4W, semi2)
               )
+            ),
+
+            // Pie de fechas estilo póster
+            h("div", { className: "flex justify-between items-center text-[10px] font-black uppercase tracking-wider text-amber-100/90 border-t border-amber-300/25 pt-2.5 relative z-10" },
+              h("span", { className: "truncate" }, formatKoWhen(semi1)),
+              h("span", { className: "text-amber-300 shrink-0 px-2" }, BRAND.code),
+              h("span", { className: "truncate text-right" }, formatKoWhen(semi2))
             )
           );
         };
