@@ -2021,6 +2021,60 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
           showMsg((result === "goal" ? "✅ Penal anotado: " : "❌ Penal fallado: ") + playerObj.name);
         };
 
+        const queuePenaltyShooter = function (matchId, sideKey, playerId) {
+          if (!isKoId(matchId)) return;
+          if (isLockedFor(matchId)) return;
+          const m0 = getTargetMatchObj(matchId);
+          if (!m0) return;
+          const teamId = sideKey === "t1" ? m0.t1 : m0.t2;
+          const teamObj = getTeam(teamId);
+          const playerObj = (teamObj.players || []).find(function (p) { return p.id === playerId; });
+          if (!playerObj) return;
+          updateKoState(matchId, function (prev) {
+            const curSt = prev || { s1: 0, s2: 0 };
+            const ps = curSt.penaltyShootout || { t1: [], t2: [] };
+            const list = Array.isArray(ps[sideKey]) ? ps[sideKey].slice() : [];
+            list.push({
+              id: "pk_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+              playerId: playerObj.id,
+              playerName: playerObj.name,
+              playerNumber: playerObj.number,
+              result: "pending"
+            });
+            const nextPs = Object.assign({}, ps, { [sideKey]: list });
+            const p1Count = (nextPs.t1 || []).filter(function (k) { return k.result === "goal"; }).length;
+            const p2Count = (nextPs.t2 || []).filter(function (k) { return k.result === "goal"; }).length;
+            return Object.assign({}, curSt, {
+              penaltyShootout: nextPs,
+              p1: p1Count,
+              p2: p2Count
+            });
+          });
+          showMsg("📋 Agregado a la tanda de penales: " + playerObj.name);
+        };
+
+        const setPenaltyKickResult = function (matchId, sideKey, kickId, nextResult) {
+          if (!isKoId(matchId)) return;
+          if (isLockedFor(matchId)) return;
+          updateKoState(matchId, function (prev) {
+            const curSt = prev || { s1: 0, s2: 0 };
+            const ps = curSt.penaltyShootout || { t1: [], t2: [] };
+            const list = (Array.isArray(ps[sideKey]) ? ps[sideKey] : []).map(function (k) {
+              if (k.id !== kickId) return k;
+              const target = k.result === nextResult ? "pending" : nextResult;
+              return Object.assign({}, k, { result: target });
+            });
+            const nextPs = Object.assign({}, ps, { [sideKey]: list });
+            const p1Count = (nextPs.t1 || []).filter(function (k) { return k.result === "goal"; }).length;
+            const p2Count = (nextPs.t2 || []).filter(function (k) { return k.result === "goal"; }).length;
+            return Object.assign({}, curSt, {
+              penaltyShootout: nextPs,
+              p1: p1Count,
+              p2: p2Count
+            });
+          });
+        };
+
         const togglePenaltyKickResult = function (matchId, sideKey, kickId) {
           if (!isKoId(matchId)) return;
           if (isLockedFor(matchId)) return;
@@ -2063,6 +2117,13 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
 
         const renderPenaltyBadgeIcon = function (result, size) {
           const sz = size || 22;
+          if (result === "pending") {
+            return h("span", {
+              title: "Por cobrar",
+              style: { width: sz + "px", height: sz + "px", backgroundColor: "#475569" },
+              className: "inline-flex items-center justify-center rounded-full text-white font-black shadow-sm shrink-0 border border-white/30"
+            }, h("span", { style: { width: Math.max(6, Math.round(sz * 0.28)) + "px", height: Math.max(6, Math.round(sz * 0.28)) + "px" }, className: "rounded-full bg-white/80" }));
+          }
           if (result === "goal") {
             return h("span", {
               title: "Anotado",
@@ -3958,14 +4019,14 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
                                   h("span", { className: "truncate" }, psObj.team.name),
                                   h("span", { className: "bg-emerald-400 text-slate-950 px-1.5 py-0.5 rounded font-black shrink-0" }, psObj.totalG + "/" + psObj.list.length)
                                 ),
-                                isPenEditable && h("div", { className: "space-y-1.5" },
+                                isPenEditable && h("div", { className: "flex gap-1.5" },
                                   h("select", {
                                     value: selId,
                                     onChange: function (e) {
                                       const val = e.target.value;
                                       setVocSearch(function (prev) { return Object.assign({}, prev, { ["pk_sel_" + psObj.sideKey]: val }); });
                                     },
-                                    className: "w-full bg-white text-slate-900 border border-emerald-300 rounded-lg px-2 py-1.5 text-[10px] font-bold outline-none"
+                                    className: "flex-1 min-w-0 bg-white text-slate-900 border border-emerald-300 rounded-lg px-2 py-1.5 text-[10px] font-bold outline-none"
                                   },
                                     playersList.length === 0
                                       ? h("option", { value: "" }, "Sin jugadores en alineación del partido")
@@ -3973,23 +4034,15 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
                                           return h("option", { key: pl.id, value: pl.id }, "#" + pl.number + " " + pl.name);
                                         })
                                   ),
-                                  h("div", { className: "grid grid-cols-2 gap-1.5" },
-                                    h("button", {
-                                      type: "button",
-                                      disabled: !selId,
-                                      onClick: function () { addPenaltyKick(activeVocaliaMatch.id, psObj.sideKey, selId, "goal"); },
-                                      className: "bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-white font-black text-[10px] py-1.5 rounded-lg flex items-center justify-center gap-1 shadow transition active:scale-95"
-                                    }, renderPenaltyBadgeIcon("goal", 16), "Anotó"),
-                                    h("button", {
-                                      type: "button",
-                                      disabled: !selId,
-                                      onClick: function () { addPenaltyKick(activeVocaliaMatch.id, psObj.sideKey, selId, "miss"); },
-                                      className: "bg-rose-600 hover:bg-rose-500 disabled:opacity-40 text-white font-black text-[10px] py-1.5 rounded-lg flex items-center justify-center gap-1 shadow transition active:scale-95"
-                                    }, renderPenaltyBadgeIcon("miss", 16), "Falló")
-                                  )
+                                  h("button", {
+                                    type: "button",
+                                    disabled: !selId,
+                                    onClick: function () { queuePenaltyShooter(activeVocaliaMatch.id, psObj.sideKey, selId); },
+                                    className: "bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-slate-950 font-black text-[10px] px-2.5 py-1.5 rounded-lg shadow shrink-0 transition active:scale-95"
+                                  }, "+ Lista")
                                 ),
                                 psObj.list.length === 0
-                                  ? h("div", { className: "text-[10px] text-emerald-200/70 italic text-center py-1.5" }, "Sin cobros registrados")
+                                  ? h("div", { className: "text-[10px] text-emerald-200/70 italic text-center py-1.5" }, "Lista de espera vacía. Selecciona y agrega cobradores.")
                                   : h("div", { className: "space-y-1 max-h-44 overflow-y-auto" },
                                       psObj.list.map(function (k, kIdx) {
                                         return h("div", { key: k.id || kIdx, className: "bg-black/25 rounded-lg px-2 py-1.5 flex items-center justify-between gap-1.5 text-[10px]" },
@@ -3998,16 +4051,25 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
                                             h("span", { className: "font-bold text-white truncate" }, k.playerName)
                                           ),
                                           h("div", { className: "flex items-center gap-1 shrink-0" },
-                                            h("button", {
-                                              type: "button",
-                                              disabled: !isPenEditable,
-                                              title: isPenEditable ? "Clic para cambiar entre Anotado y Fallado" : (k.result === "goal" ? "Anotado" : "Fallado"),
-                                              onClick: function () { togglePenaltyKickResult(activeVocaliaMatch.id, psObj.sideKey, k.id); },
-                                              className: "disabled:cursor-default transition active:scale-90"
-                                            }, renderPenaltyBadgeIcon(k.result, 20)),
+                                            isPenEditable
+                                              ? h(React.Fragment, null,
+                                                  h("button", {
+                                                    type: "button",
+                                                    title: "Anotó penal",
+                                                    onClick: function () { setPenaltyKickResult(activeVocaliaMatch.id, psObj.sideKey, k.id, "goal"); },
+                                                    className: (k.result === "goal" ? "ring-2 ring-white scale-105" : "opacity-45 hover:opacity-90") + " transition active:scale-90 rounded-full"
+                                                  }, renderPenaltyBadgeIcon("goal", 20)),
+                                                  h("button", {
+                                                    type: "button",
+                                                    title: "Falló penal",
+                                                    onClick: function () { setPenaltyKickResult(activeVocaliaMatch.id, psObj.sideKey, k.id, "miss"); },
+                                                    className: (k.result === "miss" ? "ring-2 ring-white scale-105" : "opacity-45 hover:opacity-90") + " transition active:scale-90 rounded-full"
+                                                  }, renderPenaltyBadgeIcon("miss", 20))
+                                                )
+                                              : renderPenaltyBadgeIcon(k.result, 20),
                                             isPenEditable && h("button", {
                                               type: "button",
-                                              title: "Quitar cobro",
+                                              title: "Quitar de la lista",
                                               onClick: function () { removePenaltyKick(activeVocaliaMatch.id, psObj.sideKey, k.id); },
                                               className: "text-rose-300 hover:text-white font-black text-[10px] px-1"
                                             }, "✕")
@@ -4021,7 +4083,7 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
                                     psObj.list.map(function (k, di) {
                                       return h("span", {
                                         key: "dot_" + (k.id || di),
-                                        style: { backgroundColor: k.result === "goal" ? "#22c55e" : "#ef4444" },
+                                        style: { backgroundColor: k.result === "goal" ? "#22c55e" : (k.result === "miss" ? "#ef4444" : "#94a3b8") },
                                         className: "w-2.5 h-2.5 rounded-full inline-block"
                                       });
                                     })
@@ -5166,7 +5228,7 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
                                 col.list.map(function (k, di) {
                                   return h("span", {
                                     key: di,
-                                    style: { backgroundColor: k.result === "goal" ? "#22c55e" : "#ef4444" },
+                                    style: { backgroundColor: k.result === "goal" ? "#22c55e" : (k.result === "miss" ? "#ef4444" : "#94a3b8") },
                                     className: "w-2 h-2 rounded-full inline-block"
                                   });
                                 })
