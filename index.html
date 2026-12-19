@@ -3605,6 +3605,66 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
                     )
                   );
                 })(),
+                // VALLA MENOS VENCIDA (EQUIPO CON MENOR NÚMERO DE GOLES RECIBIDOS)
+                (function () {
+                  const vallaList = standings.map(function (t) {
+                    return {
+                      id: t.id,
+                      name: t.name,
+                      badge: t.badge,
+                      logoUrl: t.logoUrl,
+                      pj: t.pj || 0,
+                      gc: t.gc || 0,
+                      gf: t.gf || 0,
+                      gd: t.gd || 0
+                    };
+                  }).sort(function (a, b) {
+                    const aPlayed = a.pj > 0 ? 0 : 1;
+                    const bPlayed = b.pj > 0 ? 0 : 1;
+                    if (aPlayed !== bPlayed) return aPlayed - bPlayed;
+                    const promA = a.pj > 0 ? (a.gc / a.pj) : 999;
+                    const promB = b.pj > 0 ? (b.gc / b.pj) : 999;
+                    return promA - promB || a.gc - b.gc || b.pj - a.pj || b.gd - a.gd || a.name.localeCompare(b.name);
+                  });
+                  const leaderValla = vallaList[0];
+                  return h("div", { className: "bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden" },
+                    h("div", { className: "bg-emerald-950 text-white px-3 py-2.5 text-xs font-black flex justify-between items-center" },
+                      h("span", null, "🧤 VALLA MENOS VENCIDA"),
+                      h("span", { className: "text-emerald-300 text-[10px]" }, "Menor GC / PJ")
+                    ),
+                    leaderValla && h("div", { className: "bg-emerald-50 border-b border-emerald-200 p-3 flex items-center justify-between gap-2" },
+                      h("div", { className: "flex items-center gap-2.5 min-w-0" },
+                        h("span", { className: "text-xl shrink-0" }, "🛡️"),
+                        leaderValla.logoUrl
+                          ? h("img", { src: leaderValla.logoUrl, alt: "", className: "w-8 h-8 object-contain shrink-0" })
+                          : h("span", { className: "text-2xl shrink-0" }, leaderValla.badge),
+                        h("div", { className: "min-w-0" },
+                          h("div", { className: "text-[10px] font-black uppercase text-emerald-700" }, "Valla Menos Vencida"),
+                          h("div", { className: "text-xs font-black text-slate-900 truncate" }, leaderValla.name),
+                          h("div", { className: "text-[10px] text-slate-500 font-bold" }, leaderValla.pj + " PJ · " + (leaderValla.pj > 0 ? (leaderValla.gc / leaderValla.pj).toFixed(2) + " GC/PJ" : "Sin PJ"))
+                        )
+                      ),
+                      h("span", { className: "bg-emerald-700 text-white text-[10px] font-black px-2.5 py-1 rounded-full shrink-0" }, leaderValla.gc + " GC")
+                    ),
+                    h("div", { className: "divide-y divide-slate-100 max-h-64 overflow-y-auto" },
+                      vallaList.map(function (t, idx) {
+                        return h("div", { key: t.id, className: "p-2.5 flex items-center justify-between gap-2 " + (idx === 0 ? "bg-emerald-50/40" : "") },
+                          h("div", { className: "flex items-center gap-2.5 min-w-0" },
+                            h("span", { className: "w-5 h-5 rounded-full text-[10px] font-black flex items-center justify-center shrink-0 " + (idx === 0 ? "bg-emerald-600 text-white" : "bg-slate-100 text-slate-500") }, idx + 1),
+                            t.logoUrl
+                              ? h("img", { src: t.logoUrl, alt: "", className: "w-5 h-5 object-contain shrink-0" })
+                              : h("span", { className: "text-base shrink-0" }, t.badge),
+                            h("div", { className: "min-w-0" },
+                              h("div", { className: "text-[11px] font-extrabold text-slate-800 truncate" }, t.name),
+                              h("div", { className: "text-[9px] text-slate-400 font-bold" }, t.pj + " PJ · Prom: " + (t.pj > 0 ? (t.gc / t.pj).toFixed(2) : "—"))
+                            )
+                          ),
+                          h("span", { className: "bg-slate-100 text-slate-800 text-[10px] font-black px-2 py-0.5 rounded border border-slate-200 shrink-0" }, t.gc + " GC")
+                        );
+                      })
+                    )
+                  );
+                })(),
                 renderAudit()
               ),
 
@@ -3883,8 +3943,16 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
                           ),
                           h("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-2.5" },
                             penSides.map(function (psObj) {
-                              const playersList = psObj.team.players || [];
-                              const selId = vocSearch["pk_sel_" + psObj.sideKey] || (playersList[0] ? playersList[0].id : "");
+                              const matchLineupIds = lineupOf(activeVocaliaMatch, psObj.teamId);
+                              const matchGoalIds = (activeVocaliaMatch.matchGoals || []).filter(function (g) { return g.teamId === psObj.teamId; }).map(function (g) { return g.playerId; });
+                              const matchCardIds = (activeVocaliaMatch.matchCards || []).filter(function (c) { return c.teamId === psObj.teamId; }).map(function (c) { return c.playerId; });
+                              const playedIdsSet = {};
+                              matchLineupIds.concat(matchGoalIds).concat(matchCardIds).forEach(function (pid) { playedIdsSet[pid] = true; });
+                              const allTeamPlayers = psObj.team.players || [];
+                              const playersList = allTeamPlayers.filter(function (p) { return Boolean(playedIdsSet[p.id]); });
+                              const selId = (playersList.some(function (p) { return p.id === vocSearch["pk_sel_" + psObj.sideKey]; })
+                                ? vocSearch["pk_sel_" + psObj.sideKey]
+                                : (playersList[0] ? playersList[0].id : ""));
                               return h("div", { key: psObj.sideKey, className: "bg-emerald-900/60 border border-emerald-400/25 rounded-xl p-2.5 space-y-2" },
                                 h("div", { className: "flex justify-between items-center text-[10px] font-black text-emerald-200 border-b border-emerald-500/25 pb-1" },
                                   h("span", { className: "truncate" }, psObj.team.name),
@@ -3900,7 +3968,7 @@ const ADMIN_HASH = "7e14e71409792a4c3811f30eaccc507ebed66c3fddced831aeac31785034
                                     className: "w-full bg-white text-slate-900 border border-emerald-300 rounded-lg px-2 py-1.5 text-[10px] font-bold outline-none"
                                   },
                                     playersList.length === 0
-                                      ? h("option", { value: "" }, "Sin jugadores registrados")
+                                      ? h("option", { value: "" }, "Sin jugadores en alineación del partido")
                                       : playersList.map(function (pl) {
                                           return h("option", { key: pl.id, value: pl.id }, "#" + pl.number + " " + pl.name);
                                         })
